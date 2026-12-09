@@ -128,6 +128,33 @@ def get_dataset_chunks(dataset_id: str) -> list[dict[str, Any]]:
     return store.list_chunks(dataset_id)
 
 
+@app.get("/api/datasets/diff")
+def api_dataset_diff(base_id: str, cand_id: str) -> dict[str, Any]:
+    """Compare two dataset snapshots: accepted/rejected/dedup deltas and newly added document titles."""
+    base = store.get_dataset(base_id)
+    cand = store.get_dataset(cand_id)
+    if not base or not cand:
+        raise HTTPException(status_code=404, detail="Dataset not found")
+
+    base_titles = {c["doc_title"] for c in store.list_chunks(base_id, status="accepted")}
+    new_titles: list[str] = []
+    seen_titles: set[str] = set()
+    for chunk in store.list_chunks(cand_id, status="accepted"):
+        title = chunk["doc_title"]
+        if title not in base_titles and title not in seen_titles:
+            seen_titles.add(title)
+            new_titles.append(title)
+
+    return {
+        "base": base,
+        "cand": cand,
+        "accepted_delta": cand["accepted_count"] - base["accepted_count"],
+        "rejected_delta": cand["rejected_e_count"] - base["rejected_e_count"],
+        "dedup_delta": cand["dedup_count"] - base["dedup_count"],
+        "new_titles": new_titles,
+    }
+
+
 @app.post("/api/datasets/ingest")
 def api_ingest(req: IngestRequest) -> dict[str, Any]:
     return ingest_dataset(

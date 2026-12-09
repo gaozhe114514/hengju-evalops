@@ -173,6 +173,34 @@ class TestPhase3DataPipeline(unittest.TestCase):
             self.assertIn(chunk["content"], chunk["parent_content"])
             self.assertIn("答案：", chunk["parent_content"])
 
+    def test_dataset_diff_reports_deltas_and_new_titles(self) -> None:
+        client = self._client()
+        base_docs = [
+            {"title": "旧手册 A", "content": "数据库主从延迟超过三十秒时，值班工程师应先检查复制链路状态，再确认是否存在长时间未提交的大事务。"},
+            {"title": "旧手册 B", "content": "网关限流阈值调整必须经过变更审批，并同步更新监控告警规则，避免误伤核心交易链路。"},
+        ]
+        cand_docs = base_docs + [
+            {"title": "新增手册 C", "content": "证书到期前三十天必须完成续签，并将新证书同步到所有边缘节点，防止握手失败。"},
+            {"title": "未完成草稿", "content": "TBD"},
+        ]
+        base = ingest_dataset(api_server.store, "kb", "v_base", base_docs)
+        cand = ingest_dataset(api_server.store, "kb", "v_cand", cand_docs)
+
+        res = client.get("/api/datasets/diff", params={"base_id": base["id"], "cand_id": cand["id"]})
+        self.assertEqual(res.status_code, 200, res.text)
+        body = res.json()
+        self.assertEqual(body["base"]["id"], base["id"])
+        self.assertEqual(body["cand"]["id"], cand["id"])
+        self.assertEqual(body["accepted_delta"], cand["accepted_count"] - base["accepted_count"])
+        self.assertEqual(body["rejected_delta"], cand["rejected_e_count"] - base["rejected_e_count"])
+        self.assertEqual(body["dedup_delta"], cand["dedup_count"] - base["dedup_count"])
+        self.assertEqual(body["accepted_delta"], 1)
+        self.assertEqual(body["rejected_delta"], 1)
+        self.assertEqual(body["new_titles"], ["新增手册 C"])
+
+        missing = client.get("/api/datasets/diff", params={"base_id": "ds_missing", "cand_id": cand["id"]})
+        self.assertEqual(missing.status_code, 404)
+
     def test_upload_rejects_unsupported_file_and_bad_chunk_mode(self) -> None:
         client = self._client()
         res = client.post(

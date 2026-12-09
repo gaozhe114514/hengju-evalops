@@ -216,6 +216,12 @@
     color: var(--muted);
     margin-top: 2px;
   }
+  .th-actions {
+    text-align: right;
+    white-space: nowrap;
+  }
+  .th-actions .btn-link { font-size: 12px; }
+  .th-actions .btn-link + .btn-link { margin-left: 16px; }
 
   /* Subtle status dot instead of loud pills */
   .status {
@@ -298,7 +304,7 @@
 
   .field { margin-bottom: 16px; }
   .field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
-  .field input, .field textarea {
+  .field input, .field select, .field textarea {
     width: 100%;
     border: 1px solid var(--line);
     border-radius: 8px;
@@ -375,7 +381,10 @@
               <th>治理策略</th>
               <th>入库 / 拦截 / 去重</th>
               <th>质量均分</th>
-              <th></th>
+              <th class="th-actions">
+                <button class="btn-link" id="uploadLink">上传文件</button>
+                <button class="btn-link" id="diffLink">版本对比</button>
+              </th>
             </tr>
           </thead>
           <tbody id="tbDatasets"></tbody>
@@ -508,6 +517,129 @@ async function inspectChunks(dsId, label) {
   openDrawer(`切片质检明细 · ${label}`, body);
 }
 
+function openUploadDrawer() {
+  openDrawer('上传文件', `
+    <div class="field">
+      <label>文件（支持 .md / .txt / .csv，可多选）</label>
+      <input type="file" id="uploadFiles" accept=".md,.markdown,.txt,.csv" multiple>
+    </div>
+    <div class="field">
+      <label>切片策略</label>
+      <select id="uploadChunkMode">
+        <option value="fixed">固定 200 字</option>
+        <option value="parent_child">父子切片（父 600 / 子 180）</option>
+      </select>
+    </div>
+    <div class="field">
+      <label>数据集名称</label>
+      <input id="uploadName" value="上传知识库">
+    </div>
+    <div class="field">
+      <label>版本标签</label>
+      <input id="uploadVersion" value="v_upload">
+    </div>
+    <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:20px;">
+      <button class="btn-ghost" onclick="closeDrawer()">取消</button>
+      <button class="btn-primary" id="submitUploadBtn" onclick="submitUpload()">上传并入库</button>
+    </div>
+    <div id="uploadResult" style="margin-top:16px;"></div>
+  `);
+}
+
+async function submitUpload() {
+  const input = $('#uploadFiles');
+  const result = $('#uploadResult');
+  if (!input.files.length) {
+    result.innerHTML = '<div class="subtext">请先选择至少一个文件。</div>';
+    return;
+  }
+  const fd = new FormData();
+  for (const file of input.files) fd.append('files', file);
+  fd.append('name', ($('#uploadName').value || '').trim() || '上传知识库');
+  fd.append('version', ($('#uploadVersion').value || '').trim() || 'v_upload');
+  fd.append('chunk_mode', $('#uploadChunkMode').value);
+  fd.append('strategy', 'clean_dedup_strict');
+
+  const btn = $('#submitUploadBtn');
+  btn.disabled = true;
+  result.innerHTML = '<div class="subtext">正在解析并入库…</div>';
+  try {
+    const res = await fetch('/api/datasets/upload', { method: 'POST', body: fd });
+    const body = await res.json();
+    if (!res.ok) {
+      const detail = Array.isArray(body.detail)
+        ? body.detail.map(d => d.msg).join('；')
+        : (body.detail || '上传失败');
+      result.innerHTML = `<div class="status s-bad"><span class="dot"></span>${esc(detail)}</div>`;
+      return;
+    }
+    const ds = body.dataset;
+    result.innerHTML = `
+      <div class="status s-ok"><span class="dot"></span>已入库</div>
+      <div class="subtext mono">${esc(ds.version)} · 入库 ${ds.accepted_count} / 拦截 ${ds.rejected_e_count} / 去重 ${ds.dedup_count}</div>`;
+    await loadAll();
+  } catch (err) {
+    result.innerHTML = `<div class="status s-bad"><span class="dot"></span>${esc(err.message || '上传失败')}</div>`;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function openDiffDrawer() {
+  const ds = await fetch('/api/datasets').then(r => r.json());
+  if (ds.length < 2) {
+    openDrawer('版本对比', '<div class="empty">至少需要两个数据集版本才能对比。</div>');
+    return;
+  }
+  const options = ds.map(d => `<option value="${esc(d.id)}">${esc(d.version)} · ${esc(d.name)}</option>`).join('');
+  openDrawer('版本对比', `
+    <div class="field">
+      <label>基准版本</label>
+      <select id="diffBase">${options}</select>
+    </div>
+    <div class="field">
+      <label>候选版本</label>
+      <select id="diffCand">${options}</select>
+    </div>
+    <div style="display:flex;justify-content:flex-end;margin-top:8px;">
+      <button class="btn-ghost" onclick="runDiff()">开始对比</button>
+    </div>
+    <div id="diffResult" style="margin-top:18px;"></div>
+  `);
+  $('#diffBase').value = ds[1].id;
+  $('#diffCand').value = ds[0].id;
+  runDiff();
+}
+
+async function runDiff() {
+  const baseId = $('#diffBase').value;
+  const candId = $('#diffCand').value;
+  const box = $('#diffResult');
+  box.innerHTML = '<div class="subtext">正在对比…</div>';
+  const res = await fetch(`/api/datasets/diff?base_id=${encodeURIComponent(baseId)}&cand_id=${encodeURIComponent(candId)}`);
+  const diff = await res.json();
+  if (!res.ok) {
+    box.innerHTML = `<div class="status s-bad"><span class="dot"></span>${esc(diff.detail || '对比失败')}</div>`;
+    return;
+  }
+  const row = (label, value, cls) => `
+    <div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line-soft);font-size:13px;">
+      <span style="color:var(--muted)">${label}</span>
+      <span class="mono ${cls}" style="font-weight:600;">${value > 0 ? '+' : ''}${value}</span>
+    </div>`;
+  const signCls = (v, inverted) => v === 0 ? '' : ((v > 0) !== inverted ? 's-ok' : 's-bad');
+  const titles = diff.new_titles.length
+    ? diff.new_titles.map(t => `<div class="chunk-item"><div class="chunk-title">${esc(t)}</div></div>`).join('')
+    : '<div class="subtext">无新增标题</div>';
+  box.innerHTML = `
+    <div style="font-size:12px;color:var(--muted);margin-bottom:6px;">${esc(diff.base.version)} → ${esc(diff.cand.version)}</div>
+    ${row('已入库', diff.accepted_delta, signCls(diff.accepted_delta, false))}
+    ${row('E 级拦截', diff.rejected_delta, signCls(diff.rejected_delta, true))}
+    ${row('去重剔除', diff.dedup_delta, '')}
+    <div style="font-size:12px;color:var(--muted);margin:16px 0 4px;">新增标题（${diff.new_titles.length}）</div>
+    ${titles}`;
+}
+
 function openFixDrawer(bcId, question) {
   openDrawer('Badcase 回流修补', `
     <div class="field">
@@ -602,6 +734,9 @@ async function loadAll() {
         : `<span class="subtext">${esc(b.fix_note)}</span>`}</td>
     </tr>`).join('') : '<tr><td colspan="4" class="empty">当前没有 Badcase。</td></tr>';
 }
+
+$('#uploadLink').addEventListener('click', openUploadDrawer);
+$('#diffLink').addEventListener('click', openDiffDrawer);
 
 document.querySelectorAll('.nav-tab').forEach(tab => {
   tab.addEventListener('click', () => {
