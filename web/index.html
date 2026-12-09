@@ -3,129 +3,502 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>衡据 · AI 数据治理与评测闭环台</title>
+<title>衡据 · 数据治理与评测闭环</title>
 <style>
   :root {
-    --bg: #f4f5f8;
-    --card: #ffffff;
-    --border: #e5e7ef;
-    --text: #1f2335;
-    --muted: #646b82;
-    --accent: #7c3aed;
-    --accent-soft: #f3eeff;
-    --ok: #15803d;
-    --ok-bg: #eafaf0;
-    --warn: #b45309;
-    --warn-bg: #fef5e7;
+    --bg: #f5f6f8;
+    --surface: #ffffff;
+    --line: #e8eaef;
+    --line-soft: #f0f1f5;
+    --ink: #181b26;
+    --muted: #6b7280;
+    --accent: #7c5cbf;
+    --accent-hover: #6b4ba8;
+    --accent-soft: #f3effb;
+    --ok: #1e7e4c;
+    --warn: #a16207;
     --bad: #b91c1c;
-    --bad-bg: #fdecec;
+    --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Consolas, monospace;
   }
   * { box-sizing: border-box; }
   body {
     margin: 0;
     background: var(--bg);
-    color: var(--text);
+    color: var(--ink);
     font-family: "Inter", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
     font-size: 14px;
-    line-height: 1.6;
+    line-height: 1.65;
+    -webkit-font-smoothing: antialiased;
   }
-  .header {
-    background: var(--card);
-    border-bottom: 1px solid var(--border);
+
+  /* Calm top navigation */
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    background: rgba(245, 246, 248, 0.9);
+    backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--line);
+  }
+  .topbar-inner {
+    max-width: 1080px;
+    margin: 0 auto;
     padding: 14px 24px;
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 16px;
   }
-  .brand { font-size: 17px; font-weight: 700; display: flex; align-items: center; gap: 10px; }
-  .pill { font-size: 12px; padding: 2px 9px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-weight: 600; }
-  .btn {
-    border: 1px solid var(--border);
-    background: var(--card);
-    color: var(--text);
-    padding: 7px 14px;
+  .brand {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+  }
+  .brand-name {
+    font-size: 17px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+  .brand-sub {
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  /* Buttons: restrained, only 1 primary on screen */
+  .btn-primary {
+    background: var(--accent);
+    color: #fff;
+    border: none;
     border-radius: 8px;
-    cursor: pointer;
+    padding: 8px 15px;
+    font-size: 13px;
     font-weight: 500;
+    cursor: pointer;
+    transition: background 0.15s ease;
   }
-  .btn-primary { background: var(--accent); color: #fff; border-color: var(--accent); }
-  .wrap { max-width: 1120px; margin: 20px auto; padding: 0 20px 40px; }
-  .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 18px; }
-  .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
-  .kpi-label { font-size: 12px; color: var(--muted); }
-  .kpi-val { font-size: 24px; font-weight: 700; margin-top: 4px; }
-  .tabs { display: flex; gap: 8px; margin-bottom: 16px; }
-  .tab { padding: 7px 14px; border-radius: 8px; cursor: pointer; color: var(--muted); font-weight: 500; }
-  .tab.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
-  table { width: 100%; border-collapse: collapse; font-size: 13px; }
-  th, td { text-align: left; padding: 10px; border-bottom: 1px solid var(--border); }
-  th { color: var(--muted); font-weight: 600; }
-  .tag { display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 12px; font-weight: 600; }
-  .tag-ok { background: var(--ok-bg); color: var(--ok); }
-  .tag-bad { background: var(--bad-bg); color: var(--bad); }
-  .tag-warn { background: var(--warn-bg); color: var(--warn); }
-  .hidden { display: none; }
-  @media (max-width: 720px) { .kpis { grid-template-columns: repeat(2, 1fr); } }
+  .btn-primary:hover { background: var(--accent-hover); }
+  .btn-primary:disabled { opacity: 0.55; cursor: wait; }
+  .btn-link {
+    background: transparent;
+    border: none;
+    color: var(--accent);
+    font-size: 13px;
+    font-weight: 500;
+    padding: 4px 0;
+    cursor: pointer;
+  }
+  .btn-link:hover { text-decoration: underline; }
+  .btn-ghost {
+    background: transparent;
+    border: 1px solid var(--line);
+    color: var(--muted);
+    border-radius: 8px;
+    padding: 7px 14px;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .btn-ghost:hover { color: var(--ink); border-color: #cfd4df; }
+
+  .page {
+    max-width: 1080px;
+    margin: 0 auto;
+    padding: 28px 24px 64px;
+  }
+
+  /* Minimalist metric strip (no heavy boxy cards) */
+  .metrics {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    margin-bottom: 24px;
+  }
+  .metric {
+    padding: 18px 22px;
+    position: relative;
+  }
+  .metric:not(:last-child)::after {
+    content: "";
+    position: absolute;
+    right: 0;
+    top: 22%;
+    height: 56%;
+    width: 1px;
+    background: var(--line);
+  }
+  .metric-label {
+    font-size: 12px;
+    color: var(--muted);
+    margin-bottom: 4px;
+  }
+  .metric-val {
+    font-family: var(--mono);
+    font-size: 24px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
+  }
+
+  /* Main sheet */
+  .sheet {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    overflow: hidden;
+  }
+  .sheet-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 22px;
+    border-bottom: 1px solid var(--line);
+  }
+  .nav-tabs {
+    display: flex;
+    gap: 24px;
+  }
+  .nav-tab {
+    position: relative;
+    padding: 14px 2px;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--muted);
+    cursor: pointer;
+    user-select: none;
+  }
+  .nav-tab:hover { color: var(--ink); }
+  .nav-tab.active { color: var(--ink); font-weight: 600; }
+  .nav-tab.active::after {
+    content: "";
+    position: absolute;
+    left: 0; right: 0; bottom: -1px;
+    height: 2px;
+    background: var(--accent);
+  }
+  .gate-inline {
+    font-size: 13px;
+    color: var(--muted);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  /* Clean editorial table */
+  .table-scroll { overflow-x: auto; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+  th {
+    text-align: left;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--muted);
+    padding: 12px 22px;
+    border-bottom: 1px solid var(--line);
+    white-space: nowrap;
+  }
+  td {
+    padding: 15px 22px;
+    border-bottom: 1px solid var(--line-soft);
+    vertical-align: middle;
+  }
+  tr:last-child td { border-bottom: none; }
+  tbody tr:hover td { background: #fafbfd; }
+  .mono {
+    font-family: var(--mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 13px;
+  }
+  .subtext {
+    font-size: 12px;
+    color: var(--muted);
+    margin-top: 2px;
+  }
+
+  /* Subtle status dot instead of loud pills */
+  .status {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  .dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+  .s-ok { color: var(--ok); } .s-ok .dot { background: var(--ok); }
+  .s-warn { color: var(--warn); } .s-warn .dot { background: var(--warn); }
+  .s-bad { color: var(--bad); } .s-bad .dot { background: var(--bad); }
+
+  .empty {
+    padding: 48px 24px;
+    text-align: center;
+    color: var(--muted);
+    font-size: 13px;
+  }
+  .hidden { display: none !important; }
+
+  /* Right slide-over drawer (for chunks inspector & badcase fix) */
+  .mask {
+    position: fixed;
+    inset: 0;
+    background: rgba(18, 22, 34, 0.28);
+    z-index: 40;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease;
+  }
+  .mask.open { opacity: 1; pointer-events: auto; }
+  .drawer {
+    position: fixed;
+    top: 0; right: 0; bottom: 0;
+    width: min(460px, 94vw);
+    background: var(--surface);
+    border-left: 1px solid var(--line);
+    z-index: 41;
+    transform: translateX(102%);
+    transition: transform 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
+    display: flex;
+    flex-direction: column;
+  }
+  .drawer.open { transform: translateX(0); }
+  .drawer-head {
+    padding: 18px 22px;
+    border-bottom: 1px solid var(--line);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .drawer-title { font-size: 15px; font-weight: 600; }
+  .drawer-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 20px 22px;
+  }
+  .chunk-item {
+    padding: 14px 0;
+    border-bottom: 1px solid var(--line-soft);
+  }
+  .chunk-item:last-child { border-bottom: none; }
+  .chunk-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 6px;
+  }
+  .chunk-title { font-weight: 500; font-size: 13px; }
+  .chunk-text { font-size: 13px; color: var(--muted); line-height: 1.6; }
+
+  .field { margin-bottom: 16px; }
+  .field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+  .field input, .field textarea {
+    width: 100%;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 9px 12px;
+    font-family: inherit;
+    font-size: 13px;
+    color: var(--ink);
+    background: var(--surface);
+    outline: none;
+  }
+  .field input:focus, .field textarea:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-soft);
+  }
+
+  @media (max-width: 760px) {
+    .metrics { grid-template-columns: repeat(2, 1fr); }
+    .metric:nth-child(2)::after { display: none; }
+    .metric:nth-child(1), .metric:nth-child(2) { border-bottom: 1px solid var(--line); }
+    .sheet-head { flex-direction: column; align-items: flex-start; gap: 8px; padding-bottom: 10px; }
+    .topbar-inner { padding: 12px 16px; }
+    .page { padding: 18px 14px 48px; }
+    th, td { padding: 12px 14px; }
+  }
 </style>
 </head>
 <body>
-  <header class="header">
-    <div class="brand">衡据 · Hengju <span class="pill">数据治理 × 评测闭环</span></div>
-    <button class="btn btn-primary" id="demoBtn">一键演练完整闭环（v1 → v2）</button>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-name">衡据</span>
+        <span class="brand-sub">AI 数据治理与评测闭环</span>
+      </div>
+      <button class="btn-primary" id="demoBtn">演练闭环（v1 → v2）</button>
+    </div>
   </header>
 
-  <main class="wrap">
-    <section class="kpis">
-      <div class="card"><div class="kpi-label">版本化数据集</div><div class="kpi-val" id="kDs">-</div></div>
-      <div class="card"><div class="kpi-label">累计评测批次</div><div class="kpi-val" id="kRun">-</div></div>
-      <div class="card"><div class="kpi-label">最新通过率</div><div class="kpi-val" id="kPass">-</div></div>
-      <div class="card"><div class="kpi-label">待修复 Badcase</div><div class="kpi-val" id="kBc">-</div></div>
-    </section>
-
-    <div class="tabs">
-      <div class="tab active" data-tab="datasets">数据治理台</div>
-      <div class="tab" data-tab="runs">评测回归与门禁</div>
-      <div class="tab" data-tab="badcases">Badcase 回流队列</div>
-    </div>
-
-    <section class="card" id="panel-datasets">
-      <table>
-        <thead><tr><th>数据集</th><th>版本</th><th>策略</th><th>入库 / E级拦截 / 去重</th><th>均分</th></tr></thead>
-        <tbody id="tbDatasets"><tr><td colspan="5">暂无数据，点击右上角「一键演练完整闭环」即可体验</td></tr></tbody>
-      </table>
-    </section>
-
-    <section class="card hidden" id="panel-runs">
-      <div id="gateBanner" style="margin-bottom:12px;"></div>
-      <table>
-        <thead><tr><th>评测批次</th><th>数据集 ID</th><th>通过率</th><th>幻觉率</th><th>拒答准确率</th><th>平均延迟</th></tr></thead>
-        <tbody id="tbRuns"></tbody>
-      </table>
-    </section>
-
-    <section class="card hidden" id="panel-badcases">
-      <table>
-        <thead><tr><th>问题</th><th>归因</th><th>状态</th><th>操作</th></tr></thead>
-        <tbody id="tbBadcases"></tbody>
-      </table>
-    </section>
-
-    <div id="fixModal" class="hidden" style="position:fixed;inset:0;background:rgba(15,18,30,0.45);display:none;align-items:center;justify-content:center;z-index:99;">
-      <div class="card" style="width:min(520px,92vw);padding:20px;">
-        <h3 style="margin:0 0 10px;">Badcase 回流修补并触发回归</h3>
-        <div id="fixQuestion" style="font-size:13px;color:var(--muted);margin-bottom:12px;"></div>
-        <input id="fixTitle" placeholder="补充文档标题（例如：网关限流处置规范）" style="width:100%;padding:8px 10px;border:1px solid var(--border);border-radius:8px;margin-bottom:10px;">
-        <textarea id="fixContent" rows="4" placeholder="输入清洗后的权威知识原文（≥15字，不可含TBD或乱码）" style="width:100%;padding:8px 10px;border:1px solid var(--border);border-radius:8px;margin-bottom:12px;"></textarea>
-        <div style="display:flex;justify-content:flex-end;gap:8px;">
-          <button class="btn" onclick="closeFixModal()">取消</button>
-          <button class="btn btn-primary" onclick="submitFixAndRetest()">入库新版本并重跑评测</button>
-        </div>
+  <main class="page">
+    <section class="metrics">
+      <div class="metric">
+        <div class="metric-label">数据集版本</div>
+        <div class="metric-val" id="kDs">0</div>
       </div>
-    </div>
+      <div class="metric">
+        <div class="metric-label">评测批次</div>
+        <div class="metric-val" id="kRun">0</div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">最新通过率</div>
+        <div class="metric-val" id="kPass">—</div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">待回流 Badcase</div>
+        <div class="metric-val" id="kBc">0</div>
+      </div>
+    </section>
+
+    <section class="sheet">
+      <div class="sheet-head">
+        <nav class="nav-tabs">
+          <div class="nav-tab active" data-tab="datasets">数据治理</div>
+          <div class="nav-tab" data-tab="runs">评测回归</div>
+          <div class="nav-tab" data-tab="badcases">Badcase 回流</div>
+        </nav>
+        <div class="gate-inline" id="gateInline"></div>
+      </div>
+
+      <div id="panel-datasets" class="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>数据集</th>
+              <th>版本</th>
+              <th>治理策略</th>
+              <th>入库 / 拦截 / 去重</th>
+              <th>质量均分</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="tbDatasets"></tbody>
+        </table>
+      </div>
+
+      <div id="panel-runs" class="table-scroll hidden">
+        <table>
+          <thead>
+            <tr>
+              <th>评测批次</th>
+              <th>数据集版本</th>
+              <th>通过率</th>
+              <th>幻觉率</th>
+              <th>拒答准确</th>
+              <th>平均延迟</th>
+            </tr>
+          </thead>
+          <tbody id="tbRuns"></tbody>
+        </table>
+      </div>
+
+      <div id="panel-badcases" class="table-scroll hidden">
+        <table>
+          <thead>
+            <tr>
+              <th>问题与诊断</th>
+              <th>归因</th>
+              <th>状态</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="tbBadcases"></tbody>
+        </table>
+      </div>
+    </section>
   </main>
+
+  <div class="mask" id="mask"></div>
+  <aside class="drawer" id="drawer">
+    <div class="drawer-head">
+      <span class="drawer-title" id="drawerTitle">详情</span>
+      <button class="btn-ghost" id="closeDrawer">关闭</button>
+    </div>
+    <div class="drawer-body" id="drawerBody"></div>
+  </aside>
 
 <script>
 const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+
+function openDrawer(title, html) {
+  $('#drawerTitle').textContent = title;
+  $('#drawerBody').innerHTML = html;
+  $('#mask').classList.add('open');
+  $('#drawer').classList.add('open');
+}
+function closeDrawer() {
+  $('#mask').classList.remove('open');
+  $('#drawer').classList.remove('open');
+}
+$('#mask').addEventListener('click', closeDrawer);
+$('#closeDrawer').addEventListener('click', closeDrawer);
+
+async function inspectChunks(dsId, label) {
+  const chunks = await fetch(`/api/datasets/${encodeURIComponent(dsId)}/chunks`).then(r => r.json());
+  const statusMap = {
+    accepted: ['s-ok', '已入库'],
+    rejected_e: ['s-bad', 'E级拦截'],
+    duplicate: ['s-warn', '重复剔除']
+  };
+  const body = chunks.map(c => {
+    const [cls, txt] = statusMap[c.status] || ['s-warn', c.status];
+    const issues = c.issues && c.issues.length ? `<div class="subtext mono">${esc(c.issues.join(' · '))}</div>` : '';
+    return `
+      <div class="chunk-item">
+        <div class="chunk-top">
+          <span class="chunk-title">${esc(c.doc_title)}</span>
+          <span class="status ${cls}"><span class="dot"></span>${txt} · ${c.quality_score}</span>
+        </div>
+        <div class="chunk-text">${esc(c.content)}</div>
+        ${issues}
+      </div>`;
+  }).join('') || '<div class="empty">该数据集下无切片</div>';
+  openDrawer(`切片质检明细 · ${label}`, body);
+}
+
+function openFixDrawer(bcId, question) {
+  openDrawer('Badcase 回流修补', `
+    <div class="field">
+      <label>失败问题</label>
+      <div style="font-size:13px;color:var(--ink);">${esc(question)}</div>
+    </div>
+    <div class="field">
+      <label>补充文档标题</label>
+      <input id="fixTitle" placeholder="例如：网关突发流量限流手册">
+    </div>
+    <div class="field">
+      <label>清洗后的权威原文（至少 15 字，不含乱码或 TBD）</label>
+      <textarea id="fixContent" rows="5" placeholder="输入可逐字引用的权威处置规范..."></textarea>
+    </div>
+    <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:20px;">
+      <button class="btn-ghost" onclick="closeDrawer()">取消</button>
+      <button class="btn-primary" id="submitFixBtn" onclick="submitFix('${esc(bcId)}')">生成新版本并重跑评测</button>
+    </div>
+  `);
+}
+
+async function submitFix(bcId) {
+  const doc_title = ($('#fixTitle').value || '').trim() || '回流补充规范';
+  const doc_content = ($('#fixContent').value || '').trim();
+  if (doc_content.length < 15) { alert('补充原文至少需要 15 个字'); return; }
+  const btn = $('#submitFixBtn');
+  btn.disabled = true;
+  await fetch(`/api/badcases/${encodeURIComponent(bcId)}/fix_and_retest`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ doc_title, doc_content })
+  });
+  closeDrawer();
+  loadAll();
+}
+
 async function loadAll() {
   const [ov, ds, runs, bcs] = await Promise.all([
     fetch('/api/overview').then(r => r.json()),
@@ -135,81 +508,78 @@ async function loadAll() {
   ]);
   $('#kDs').textContent = ov.dataset_count;
   $('#kRun').textContent = ov.run_count;
-  $('#kPass').textContent = (ov.latest_pass_rate * 100).toFixed(1) + '%';
+  $('#kPass').textContent = ov.run_count ? (ov.latest_pass_rate * 100).toFixed(1) + '%' : '—';
   $('#kBc').textContent = ov.open_badcases;
 
+  const stratLabel = s => s === 'raw' ? '原始未清洗' : '清洗 + 近似去重 + E级拦截';
   $('#tbDatasets').innerHTML = ds.length ? ds.map(d => `
     <tr>
-      <td><strong>${d.name}</strong></td>
-      <td><code>${d.version}</code></td>
-      <td>${d.strategy}</td>
-      <td><span class="tag tag-ok">${d.accepted_count} 入库</span> <span class="tag tag-bad">${d.rejected_e_count} 拦截</span> <span class="tag tag-warn">${d.dedup_count} 去重</span></td>
-      <td>${d.avg_quality_score}</td>
-    </tr>`).join('') : '<tr><td colspan="5">暂无数据集，点击右上角「一键演练完整闭环」生成</td></tr>';
+      <td><strong>${esc(d.name)}</strong><div class="subtext mono">${esc(d.id)}</div></td>
+      <td class="mono">${esc(d.version)}</td>
+      <td>${stratLabel(d.strategy)}</td>
+      <td class="mono">${d.accepted_count} / ${d.rejected_e_count} / ${d.dedup_count}</td>
+      <td class="mono">${d.avg_quality_score}</td>
+      <td style="text-align:right;"><button class="btn-link" onclick="inspectChunks('${esc(d.id)}','${esc(d.version)}')">查看切片</button></td>
+    </tr>`).join('') : '<tr><td colspan="6" class="empty">还没有数据集版本，点右上角「演练闭环（v1 → v2）」即可一键跑通。</td></tr>';
 
   $('#tbRuns').innerHTML = runs.length ? runs.map(r => `
     <tr>
-      <td><strong>${r.name}</strong></td>
-      <td><code>${r.dataset_id}</code></td>
-      <td><strong>${(r.pass_rate * 100).toFixed(1)}%</strong> (${r.passed_cases}/${r.total_cases})</td>
-      <td>${(r.hallucination_rate * 100).toFixed(1)}%</td>
-      <td>${(r.refusal_accuracy * 100).toFixed(1)}%</td>
-      <td>${r.avg_latency_ms} ms</td>
-    </tr>`).join('') : '<tr><td colspan="6">暂无评测批次</td></tr>';
+      <td><strong>${esc(r.name)}</strong><div class="subtext mono">${esc(r.target_adapter)}</div></td>
+      <td class="mono">${esc(r.dataset_id)}</td>
+      <td class="mono"><strong>${(r.pass_rate * 100).toFixed(1)}%</strong> <span style="color:var(--muted)">(${r.passed_cases}/${r.total_cases})</span></td>
+      <td class="mono">${(r.hallucination_rate * 100).toFixed(1)}%</td>
+      <td class="mono">${(r.refusal_accuracy * 100).toFixed(1)}%</td>
+      <td class="mono">${r.avg_latency_ms} ms</td>
+    </tr>`).join('') : '<tr><td colspan="6" class="empty">还没有评测记录。</td></tr>';
 
   if (runs.length >= 2) {
-    const diff = await fetch(`/api/eval/compare?base_id=${runs[1].id}&cand_id=${runs[0].id}`).then(r => r.json());
-    const cls = diff.gate_decision === 'GATE_PASS' ? 'tag-ok' : 'tag-bad';
-    $('#gateBanner').innerHTML = `<span class="tag ${cls}">${diff.gate_decision}</span> ${diff.gate_reason}（通过率变化 ${(diff.pass_rate_delta*100).toFixed(1)}%，修复 ${diff.fixed_cases.length} 条，退化 ${diff.regressions.length} 条）`;
+    const diff = await fetch(`/api/eval/compare?base_id=${encodeURIComponent(runs[1].id)}&cand_id=${encodeURIComponent(runs[0].id)}`).then(r => r.json());
+    const pass = diff.gate_decision === 'GATE_PASS';
+    const delta = (diff.pass_rate_delta * 100).toFixed(1);
+    const sign = diff.pass_rate_delta >= 0 ? '+' : '';
+    $('#gateInline').innerHTML = `
+      <span class="status ${pass ? 's-ok' : 's-bad'}"><span class="dot"></span>${pass ? '门禁通过' : '门禁拦截'}</span>
+      <span class="mono">通过率 ${sign}${delta}% · 修复 ${diff.fixed_cases.length} · 退化 ${diff.regressions.length}</span>
+    `;
+  } else {
+    $('#gateInline').innerHTML = '';
   }
 
+  const reasonMap = { MISS_RECALL: '漏召回', HALLUCINATION: '幻觉/引用失配', BAD_TRAJECTORY: '轨迹异常' };
   $('#tbBadcases').innerHTML = bcs.length ? bcs.map(b => `
     <tr>
-      <td>${b.question}<div style="font-size:12px;color:var(--muted)">${b.detail}</div></td>
-      <td><span class="tag tag-bad">${b.failure_reason}</span></td>
-      <td><span class="tag ${b.status === 'fixed' ? 'tag-ok' : 'tag-warn'}">${b.status}</span></td>
-      <td>${b.status === 'open' ? `<button class="btn btn-primary" onclick="openFixModal('${b.id}', '${b.question.replace(/'/g, '')}')">回流修补并重测</button>` : b.fix_note}</td>
-    </tr>`).join('') : '<tr><td colspan="4">暂无 Badcase</td></tr>';
+      <td><strong>${esc(b.question)}</strong><div class="subtext">${esc(b.detail)}</div></td>
+      <td>${reasonMap[b.failure_reason] || esc(b.failure_reason)}</td>
+      <td><span class="status ${b.status === 'fixed' ? 's-ok' : 's-warn'}"><span class="dot"></span>${b.status === 'fixed' ? '已回流修复' : '待处理'}</span></td>
+      <td style="text-align:right;">${b.status === 'open'
+        ? `<button class="btn-link" onclick="openFixDrawer('${esc(b.id)}','${esc(b.question)}')">回流修补</button>`
+        : `<span class="subtext">${esc(b.fix_note)}</span>`}</td>
+    </tr>`).join('') : '<tr><td colspan="4" class="empty">当前没有 Badcase。</td></tr>';
 }
-let activeBcId = null;
-function openFixModal(id, q) {
-  activeBcId = id;
-  $('#fixQuestion').textContent = '原问题：' + q;
-  $('#fixTitle').value = '';
-  $('#fixContent').value = '';
-  const m = $('#fixModal');
-  m.classList.remove('hidden');
-  m.style.display = 'flex';
-}
-function closeFixModal() {
-  const m = $('#fixModal');
-  m.classList.add('hidden');
-  m.style.display = 'none';
-}
-async function submitFixAndRetest() {
-  if (!activeBcId) return;
-  const doc_title = $('#fixTitle').value.trim() || '回流补充文档';
-  const doc_content = $('#fixContent').value.trim();
-  if (doc_content.length < 15) { alert('补充正文至少 15 字'); return; }
-  await fetch(`/api/badcases/${activeBcId}/fix_and_retest`, {
-    method: 'POST',
-    headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({ doc_title, doc_content })
+
+document.querySelectorAll('.nav-tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
+    tab.classList.add('active');
+    ['datasets', 'runs', 'badcases'].forEach(id => {
+      $('#panel-' + id).classList.toggle('hidden', id !== tab.dataset.tab);
+    });
   });
-  closeFixModal();
-  loadAll();
-}
-document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => {
-  document.querySelectorAll('.tab').forEach(x => x.classList.remove('active'));
-  t.classList.add('active');
-  ['datasets', 'runs', 'badcases'].forEach(p => $('#panel-' + p).classList.toggle('hidden', p !== t.dataset.tab));
-}));
-$('#demoBtn').addEventListener('click', async () => {
-  $('#demoBtn').disabled = true;
-  await fetch('/api/demo/bootstrap', { method: 'POST' });
-  $('#demoBtn').disabled = false;
-  loadAll();
 });
+
+$('#demoBtn').addEventListener('click', async () => {
+  const btn = $('#demoBtn');
+  btn.disabled = true;
+  btn.textContent = '正在运行闭环…';
+  try {
+    await fetch('/api/demo/bootstrap', { method: 'POST' });
+    await loadAll();
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '演练闭环（v1 → v2）';
+  }
+});
+
 loadAll();
 </script>
 </body>
