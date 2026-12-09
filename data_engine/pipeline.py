@@ -14,6 +14,11 @@ NOISE_PATTERNS = [
 ]
 PLACEHOLDER_RE = re.compile(r"\b(TBD|TODO|FIXME)\b|(待补充|测试占位)", re.IGNORECASE)
 
+CHUNK_MODES = ("none", "fixed", "parent_child")
+FIXED_CHUNK_SIZE = 200
+PARENT_CHUNK_SIZE = 600
+CHILD_CHUNK_SIZE = 180
+
 
 def clean_text(raw: str) -> tuple[str, list[str]]:
     issues: list[str] = []
@@ -46,6 +51,59 @@ def jaccard_similarity(a: set[str], b: set[str]) -> float:
     if not a or not b:
         return 0.0
     return len(a & b) / len(a | b)
+
+
+def _split_by_size(text: str, size: int) -> list[str]:
+    """
+    Split text into pieces of at most `size` chars, preferring newline boundaries.
+    If the final cut would leave a fragment shorter than the E-level minimum (15 chars),
+    the last two pieces are rebalanced evenly instead of emitting an unusable tail.
+    """
+    text = text.strip()
+    if not text:
+        return []
+    pieces: list[str] = []
+    for para in text.split("\n\n"):
+        para = para.strip()
+        if not para:
+            continue
+        if pieces and len(pieces[-1]) + 2 + len(para) <= size:
+            pieces[-1] = f"{pieces[-1]}\n\n{para}"
+            continue
+        while len(para) > size:
+            cut = para.rfind("\n", 0, size)
+            if cut < size // 2:
+                cut = size
+            if 0 < len(para) - cut < 15:
+                cut = (len(para) + 1) // 2
+            piece = para[:cut].strip()
+            if piece:
+                pieces.append(piece)
+            para = para[cut:].strip()
+        if para:
+            pieces.append(para)
+    return pieces
+
+
+def split_text(text: str, chunk_mode: str = "none") -> list[dict[str, str]]:
+    """
+    Split a document into chunk dicts with `content` and `parent_content`.
+    - none: keep the document as a single chunk (legacy behaviour).
+    - fixed: fixed-size chunks of <=200 chars.
+    - parent_child: parents of <=600 chars, each split into children of <=180 chars;
+      every child keeps its parent text for context expansion.
+    """
+    if chunk_mode in ("", None, "none"):
+        return [{"content": text, "parent_content": ""}]
+    if chunk_mode == "fixed":
+        return [{"content": p, "parent_content": ""} for p in _split_by_size(text, FIXED_CHUNK_SIZE)]
+    if chunk_mode == "parent_child":
+        chunks: list[dict[str, str]] = []
+        for parent in _split_by_size(text, PARENT_CHUNK_SIZE):
+            for child in _split_by_size(parent, CHILD_CHUNK_SIZE):
+                chunks.append({"content": child, "parent_content": parent})
+        return chunks
+    raise ValueError(f"Unsupported chunk_mode: {chunk_mode!r}")
 
 
 def inspect_chunk(text: str, base_issues: list[str]) -> tuple[str, float, list[str]]:
@@ -85,12 +143,18 @@ def ingest_dataset(
     version: str,
     docs: list[dict[str, str]],
     strategy: str = "clean_dedup_strict",
+    chunk_mode: str = "none",
 ) -> dict[str, Any]:
     """
     Ingest documents into a versioned Dataset snapshot.
     - strategy='raw': minimal processing, simulates uncleaned baseline (keeps noise/duplicates/weak chunks).
     - strategy='clean_dedup_strict': full cleaning + SHA256 dedup + E-level error blocking.
+    - chunk_mode: 'none' (one chunk per doc) / 'fixed' (200-char chunks) /
+      'parent_child' (600-char parents, 180-char children carrying parent_content).
     """
+    if chunk_mode not in CHUNK_MODES:
+        raise ValueError(f"Unsupported chunk_mode: {chunk_mode!r}")
+
     ds_id = f"ds_{version}_{uuid.uuid4().hex[:6]}"
     seen_hashes: set[str] = set()
     seen_bigrams: list[set[str]] = []
@@ -99,9 +163,21 @@ def ingest_dataset(
     rejected_e = 0
     dedup = 0
 
+    units: list[dict[str, str]] = []
     for idx, doc in enumerate(docs):
         title = doc.get("title", f"doc_{idx + 1}")
-        raw_content = doc.get("content", "")
+        for piece in split_text(doc.get("content", ""), chunk_mode):
+            units.append(
+                {
+                    "title": title,
+                    "content": piece["content"],
+                    "parent_content": piece["parent_content"],
+                }
+            )
+
+    for doc in units:
+        title = doc["title"]
+        raw_content = doc["content"]
 
         if strategy == "raw":
             text = raw_content.strip()
@@ -139,6 +215,7 @@ def ingest_dataset(
                 "quality_score": score,
                 "status": status,
                 "issues": issues,
+                "parent_content": doc["parent_content"],
             }
         )
 
@@ -150,7 +227,7 @@ def ingest_dataset(
         "name": name,
         "version": version,
         "strategy": strategy,
-        "total_input": len(docs),
+        "total_input": len(units),
         "accepted_count": accepted,
         "rejected_e_count": rejected_e,
         "dedup_count": dedup,

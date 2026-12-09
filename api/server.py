@@ -1,19 +1,53 @@
 """FastAPI server for Hengju (Data Pipeline + Eval Bench + Badcase Feedback Loop)."""
 from __future__ import annotations
 
+import csv
+import io
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
 from core.db import Store
-from data_engine.pipeline import ingest_dataset
+from data_engine.pipeline import CHUNK_MODES, ingest_dataset
 from data_engine.sample_docs import DEFAULT_EVAL_CASES, DIRTY_DOCS_V1, ENRICHED_DOCS_V2
 from eval_engine.runner import compare_runs, run_evaluation
 
 WEB_INDEX = Path(__file__).resolve().parent.parent / "web" / "index.html"
+SUPPORTED_UPLOAD_EXTENSIONS = {".md", ".markdown", ".txt", ".csv"}
+
+
+def _decode_upload(raw: bytes) -> str:
+    for encoding in ("utf-8-sig", "utf-8", "gb18030"):
+        try:
+            return raw.decode(encoding)
+        except UnicodeDecodeError:
+            continue
+    return raw.decode("utf-8", errors="replace")
+
+
+def parse_upload_file(filename: str, raw: bytes) -> list[dict[str, str]]:
+    """Parse an uploaded .md/.txt/.csv file into `{title, content}` documents."""
+    ext = Path(filename).suffix.lower()
+    if ext not in SUPPORTED_UPLOAD_EXTENSIONS:
+        raise ValueError(f"Unsupported file type: {ext or '(none)'}")
+    text = _decode_upload(raw)
+    stem = Path(filename).stem or filename or "upload"
+
+    if ext != ".csv":
+        return [{"title": stem, "content": text}]
+
+    docs: list[dict[str, str]] = []
+    for row_idx, row in enumerate(csv.DictReader(io.StringIO(text)), start=1):
+        cells = [(k, (v or "").strip()) for k, v in row.items() if k and k != "None"]
+        content = "；".join(f"{k}：{v}" for k, v in cells if v)
+        if not content.strip():
+            continue
+        first_value = next((v for _, v in cells if v), "")
+        docs.append({"title": first_value[:30] if first_value else f"{stem}_row{row_idx}", "content": content})
+    return docs
 
 app = FastAPI(title="衡据 · Hengju AI 数据治理与评测闭环平台", version="0.1.0")
 store = Store()
@@ -103,6 +137,46 @@ def api_ingest(req: IngestRequest) -> dict[str, Any]:
         docs=[d.model_dump() for d in req.docs],
         strategy=req.strategy,
     )
+
+
+@app.post("/api/datasets/upload")
+async def api_upload_dataset(
+    files: list[UploadFile] = File(...),
+    name: str = Form("uploaded_kb"),
+    version: str = Form("v1"),
+    strategy: str = Form("clean_dedup_strict"),
+    chunk_mode: str = Form("fixed"),
+) -> dict[str, Any]:
+    """Upload one or more .md/.txt/.csv files, chunk them, and ingest into a new dataset version."""
+    if strategy not in ("raw", "clean_dedup_strict"):
+        raise HTTPException(status_code=400, detail=f"Unsupported strategy: {strategy!r}")
+    if chunk_mode not in CHUNK_MODES:
+        raise HTTPException(status_code=400, detail=f"Unsupported chunk_mode: {chunk_mode!r}")
+
+    docs: list[dict[str, str]] = []
+    file_stats: list[dict[str, Any]] = []
+    for upload in files:
+        filename = upload.filename or "upload.txt"
+        raw = await upload.read()
+        try:
+            parsed = parse_upload_file(filename, raw)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        docs.extend(parsed)
+        file_stats.append({"filename": filename, "docs": len(parsed), "bytes": len(raw)})
+
+    if not docs:
+        raise HTTPException(status_code=400, detail="No parsable content in uploaded files")
+
+    ds_meta = ingest_dataset(
+        store,
+        name=name,
+        version=version,
+        docs=docs,
+        strategy=strategy,
+        chunk_mode=chunk_mode,
+    )
+    return {"dataset": ds_meta, "chunk_mode": chunk_mode, "files": file_stats}
 
 
 @app.get("/api/eval/cases")

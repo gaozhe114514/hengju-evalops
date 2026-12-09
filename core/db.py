@@ -67,6 +67,7 @@ class Store:
                     quality_score REAL NOT NULL,
                     status TEXT NOT NULL,
                     issues_json TEXT NOT NULL,
+                    parent_content TEXT NOT NULL DEFAULT '',
                     FOREIGN KEY (dataset_id) REFERENCES datasets(id) ON DELETE CASCADE
                 );
                 CREATE INDEX IF NOT EXISTS idx_chunks_ds_status ON dataset_chunks(dataset_id, status);
@@ -133,6 +134,7 @@ class Store:
                 """
             )
             # Safe migrations for existing local DBs
+            self._ensure_column(conn, "dataset_chunks", "parent_content", "TEXT NOT NULL DEFAULT ''")
             self._ensure_column(conn, "eval_cases", "max_steps", "INTEGER NOT NULL DEFAULT 3")
             self._ensure_column(conn, "eval_cases", "security_expectation", "TEXT NOT NULL DEFAULT ''")
             self._ensure_column(conn, "eval_runs", "dim_scores_json", "TEXT NOT NULL DEFAULT '{}'")
@@ -157,14 +159,16 @@ class Store:
             conn.executemany(
                 """
                 INSERT INTO dataset_chunks
-                (id, dataset_id, doc_title, content, content_hash, quality_score, status, issues_json)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                (id, dataset_id, doc_title, content, content_hash, quality_score, status,
+                 issues_json, parent_content)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 [
                     (
                         c["id"], ds["id"], c["doc_title"], c["content"],
                         c["content_hash"], c["quality_score"], c["status"],
                         json.dumps(c["issues"], ensure_ascii=False),
+                        c.get("parent_content", ""),
                     )
                     for c in chunks
                 ],
