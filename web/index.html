@@ -401,7 +401,7 @@
               <th>幻觉率</th>
               <th>拒答准确</th>
               <th>平均延迟</th>
-              <th></th>
+              <th class="th-actions"><button class="btn-link" id="newEvalLink">新建评测</button></th>
             </tr>
           </thead>
           <tbody id="tbRuns"></tbody>
@@ -640,6 +640,80 @@ async function runDiff() {
     ${titles}`;
 }
 
+async function openEvalDrawer() {
+  const ds = await fetch('/api/datasets').then(r => r.json());
+  if (!ds.length) {
+    openDrawer('新建评测', '<div class="empty">还没有数据集版本，请先上传文件或演练闭环。</div>');
+    return;
+  }
+  const options = ds.map(d => `<option value="${esc(d.id)}">${esc(d.version)} · ${esc(d.name)}</option>`).join('');
+  openDrawer('新建评测', `
+    <div class="field">
+      <label>数据集版本</label>
+      <select id="evalDataset">${options}</select>
+    </div>
+    <div class="field">
+      <label>被测适配器</label>
+      <select id="evalTarget">
+        <option value="local_rag">本地模拟（local_rag）</option>
+        <option value="yanju_http">言据 HTTP（yanju_http）</option>
+        <option value="opscopilot_http">值守 HTTP（opscopilot_http）</option>
+      </select>
+    </div>
+    <div class="field">
+      <label>语义裁判</label>
+      <label style="display:flex;align-items:center;gap:8px;font-size:13px;">
+        <input type="checkbox" id="evalUseLlm" style="width:auto;border:none;padding:0;margin:0;">
+        开启 LLM-as-a-Judge（需配置 API Key，未配置时自动降级）
+      </label>
+    </div>
+    <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:20px;">
+      <button class="btn-ghost" onclick="closeDrawer()">取消</button>
+      <button class="btn-primary" id="submitEvalBtn" onclick="submitEval()">开始评测</button>
+    </div>
+    <div id="evalResult" style="margin-top:16px;"></div>
+  `);
+}
+
+async function submitEval() {
+  const datasetId = $('#evalDataset').value;
+  const target = $('#evalTarget').value;
+  const useLlm = $('#evalUseLlm').checked;
+  const btn = $('#submitEvalBtn');
+  const result = $('#evalResult');
+  btn.disabled = true;
+  btn.textContent = '评测中…';
+  result.innerHTML = '<div class="subtext">正在调用被测适配器并执行 7 维评测…</div>';
+  try {
+    const res = await fetch('/api/eval/run', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: `手动评测 · ${target} · ${new Date().toLocaleString('zh-CN')}`,
+        dataset_id: datasetId,
+        target_adapter: target,
+        use_llm_judge: useLlm
+      })
+    });
+    let body = {};
+    try { body = await res.json(); } catch (_) { /* non-JSON error body */ }
+    if (!res.ok) {
+      const detail = typeof body.detail === 'string' ? body.detail : `评测失败（HTTP ${res.status}）`;
+      result.innerHTML = `<div class="status s-bad"><span class="dot"></span>${esc(detail)}</div>`;
+      return;
+    }
+    result.innerHTML = `
+      <div class="status s-ok"><span class="dot"></span>评测完成</div>
+      <div class="subtext mono">通过率 ${(body.pass_rate * 100).toFixed(1)}% · 幻觉率 ${(body.hallucination_rate * 100).toFixed(1)}% · 延迟 ${body.avg_latency_ms} ms</div>`;
+    await loadAll();
+  } catch (err) {
+    result.innerHTML = `<div class="status s-bad"><span class="dot"></span>${esc(err.message || '评测失败')}</div>`;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '开始评测';
+  }
+}
+
 function openFixDrawer(bcId, question) {
   openDrawer('Badcase 回流修补', `
     <div class="field">
@@ -737,6 +811,7 @@ async function loadAll() {
 
 $('#uploadLink').addEventListener('click', openUploadDrawer);
 $('#diffLink').addEventListener('click', openDiffDrawer);
+$('#newEvalLink').addEventListener('click', openEvalDrawer);
 
 document.querySelectorAll('.nav-tab').forEach(tab => {
   tab.addEventListener('click', () => {
