@@ -12,7 +12,7 @@ from api import server as api_server
 from core.db import Store
 from data_engine.pipeline import ingest_dataset
 from data_engine.sample_docs import DEFAULT_EVAL_CASES, DIRTY_DOCS_V1, ENRICHED_DOCS_V2
-from eval_engine.runner import compare_runs, run_evaluation
+from eval_engine.runner import DIM_KEYS, compare_runs, run_evaluation
 
 SPAN_KEYS = {"name", "duration_ms", "tokens", "summary"}
 
@@ -108,6 +108,48 @@ class TestPhase4TraceAndAB(unittest.TestCase):
         self.assertEqual(diff["gate_decision"], "GATE_PASS")
         self.assertEqual(len(diff["regressions"]), 0)
         self.assertTrue(all(row["spans"] for row in self.store.list_eval_results(run_a["id"])))
+
+        # 7-dimension deltas are aligned to DIM_KEYS and rounded to 1 decimal
+        self.assertEqual(set(diff["dim_deltas"]), set(DIM_KEYS))
+        for key in DIM_KEYS:
+            expected = round(run_b["dim_scores"][key] - run_a["dim_scores"][key], 1)
+            self.assertEqual(diff["dim_deltas"][key], expected)
+            self.assertEqual(round(diff["dim_deltas"][key], 1), diff["dim_deltas"][key])
+
+        # Per-case diffs are aligned by case_id and mirror the stored results
+        base_rows = {r["case_id"]: r for r in self.store.list_eval_results(run_a["id"])}
+        cand_rows = {r["case_id"]: r for r in self.store.list_eval_results(run_b["id"])}
+        self.assertEqual([c["case_id"] for c in diff["case_diffs"]], sorted(base_rows))
+        for item in diff["case_diffs"]:
+            self.assertEqual(
+                set(item),
+                {
+                    "case_id", "status", "base_score", "cand_score",
+                    "base_answer", "cand_answer", "base_reason", "cand_reason",
+                },
+            )
+            b_row = base_rows[item["case_id"]]
+            c_row = cand_rows[item["case_id"]]
+            self.assertEqual(item["base_score"], b_row["judge_score"])
+            self.assertEqual(item["cand_score"], c_row["judge_score"])
+            self.assertEqual(item["base_answer"], b_row["answer"])
+            self.assertEqual(item["cand_answer"], c_row["answer"])
+            self.assertEqual(item["base_reason"], b_row["failure_reason"])
+            self.assertEqual(item["cand_reason"], c_row["failure_reason"])
+            expected_status = (
+                "regression" if b_row["overall_passed"] and not c_row["overall_passed"]
+                else "fixed" if not b_row["overall_passed"] and c_row["overall_passed"]
+                else "same_pass" if c_row["overall_passed"]
+                else "same_fail"
+            )
+            self.assertEqual(item["status"], expected_status)
+
+        self.assertGreaterEqual(sum(1 for item in diff["case_diffs"] if item["status"] == "fixed"), 2)
+        self.assertEqual(sum(1 for item in diff["case_diffs"] if item["status"] == "regression"), 0)
+        self.assertEqual(
+            {item["status"] for item in diff["case_diffs"]} - {"fixed", "same_pass", "same_fail", "regression"},
+            set(),
+        )
 
 
 if __name__ == "__main__":

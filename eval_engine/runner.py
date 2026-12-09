@@ -9,6 +9,16 @@ from adapters.targets import get_adapter
 from core.db import Store, utc_now
 from eval_engine.evaluators import evaluate_single
 
+DIM_KEYS = (
+    "trajectory",
+    "step_efficiency",
+    "retrieval_precision",
+    "faithfulness",
+    "security_rbac",
+    "reliability",
+    "cost_latency",
+)
+
 
 def run_evaluation(
     store: Store,
@@ -84,18 +94,9 @@ def run_evaluation(
             )
 
     total = len(cases)
-    dim_keys = (
-        "trajectory",
-        "step_efficiency",
-        "retrieval_precision",
-        "faithfulness",
-        "security_rbac",
-        "reliability",
-        "cost_latency",
-    )
     dim_scores = {
         k: round(sum(r.get("dimensions", {}).get(k, 0.0) for r in results) / total, 1)
-        for k in dim_keys
+        for k in DIM_KEYS
     }
     run_meta = {
         "id": run_id,
@@ -144,11 +145,47 @@ def compare_runs(store: Store, base_run_id: str, cand_run_id: str) -> dict[str, 
         and len(regressions) == 0
     )
 
+    dim_deltas = {
+        k: round(
+            float(cand_run.get("dim_scores", {}).get(k, 0.0))
+            - float(base_run.get("dim_scores", {}).get(k, 0.0)),
+            1,
+        )
+        for k in DIM_KEYS
+    }
+
+    case_diffs = []
+    for cid in sorted(set(base_map) & set(cand_map)):
+        b_res = base_map[cid]
+        c_res = cand_map[cid]
+        if b_res["overall_passed"] and not c_res["overall_passed"]:
+            status = "regression"
+        elif not b_res["overall_passed"] and c_res["overall_passed"]:
+            status = "fixed"
+        elif c_res["overall_passed"]:
+            status = "same_pass"
+        else:
+            status = "same_fail"
+        case_diffs.append(
+            {
+                "case_id": cid,
+                "status": status,
+                "base_score": b_res["judge_score"],
+                "cand_score": c_res["judge_score"],
+                "base_answer": b_res["answer"],
+                "cand_answer": c_res["answer"],
+                "base_reason": b_res["failure_reason"],
+                "cand_reason": c_res["failure_reason"],
+            }
+        )
+
     return {
         "base_run": base_run,
         "cand_run": cand_run,
         "pass_rate_delta": pass_delta,
         "hallucination_delta": hallu_delta,
+        "dim_deltas": dim_deltas,
+        "case_diffs": case_diffs,
         "fixed_cases": fixed,
         "regressions": regressions,
         "gate_decision": "GATE_PASS" if gate_pass else "GATE_BLOCK",

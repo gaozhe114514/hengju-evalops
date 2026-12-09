@@ -274,6 +274,7 @@
     flex-direction: column;
   }
   .drawer.open { transform: translateX(0); }
+  .drawer.wide { width: min(760px, 96vw); }
   .drawer-head {
     padding: 18px 22px;
     border-bottom: 1px solid var(--line);
@@ -347,6 +348,31 @@
     line-height: 1.5;
   }
 
+  /* AB experiment side-by-side comparison */
+  .ab-case { padding: 14px 0; border-bottom: 1px solid var(--line-soft); }
+  .ab-case:last-child { border-bottom: none; }
+  .ab-case-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 8px;
+  }
+  .ab-cols { display: grid; grid-template-columns: 1fr 1fr; }
+  .ab-col { padding-right: 18px; min-width: 0; }
+  .ab-col + .ab-col {
+    padding-right: 0;
+    padding-left: 18px;
+    border-left: 1px solid var(--line-soft);
+  }
+  .ab-score { font-size: 11px; color: var(--muted); margin-bottom: 4px; }
+  .ab-answer {
+    font-size: 12px;
+    color: var(--ink);
+    line-height: 1.6;
+    word-break: break-word;
+  }
+
   .field { margin-bottom: 16px; }
   .field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
   .field input, .field select, .field textarea {
@@ -373,6 +399,15 @@
     .topbar-inner { padding: 12px 16px; }
     .page { padding: 18px 14px 48px; }
     th, td { padding: 12px 14px; }
+    .ab-cols { grid-template-columns: 1fr; }
+    .ab-col { padding-right: 0; }
+    .ab-col + .ab-col {
+      border-left: none;
+      padding-left: 0;
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid var(--line-soft);
+    }
   }
 </style>
 </head>
@@ -446,7 +481,10 @@
               <th>幻觉率</th>
               <th>拒答准确</th>
               <th>平均延迟</th>
-              <th class="th-actions"><button class="btn-link" id="newEvalLink">新建评测</button></th>
+              <th class="th-actions">
+                <button class="btn-link" id="newEvalLink">新建评测</button>
+                <button class="btn-link" id="abCompareLink">AB 对比</button>
+              </th>
             </tr>
           </thead>
           <tbody id="tbRuns"></tbody>
@@ -481,10 +519,20 @@
 <script>
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+const DIM_NAMES = [
+  ['trajectory', '调用轨迹'],
+  ['step_efficiency', '步数效率'],
+  ['retrieval_precision', '召回精度'],
+  ['faithfulness', '事实防幻觉'],
+  ['security_rbac', '安全权限'],
+  ['reliability', '异常容错'],
+  ['cost_latency', '成本延迟'],
+];
 
-function openDrawer(title, html) {
+function openDrawer(title, html, wide) {
   $('#drawerTitle').textContent = title;
   $('#drawerBody').innerHTML = html;
+  $('#drawer').classList.toggle('wide', !!wide);
   $('#mask').classList.add('open');
   $('#drawer').classList.add('open');
 }
@@ -498,16 +546,7 @@ $('#closeDrawer').addEventListener('click', closeDrawer);
 async function inspectRun(runId, label) {
   const payload = await fetch(`/api/eval/runs/${encodeURIComponent(runId)}/results`).then(r => r.json());
   const dims = payload.run.dim_scores || {};
-  const dimNames = [
-    ['trajectory', '调用轨迹'],
-    ['step_efficiency', '步数效率'],
-    ['retrieval_precision', '召回精度'],
-    ['faithfulness', '事实防幻觉'],
-    ['security_rbac', '安全权限'],
-    ['reliability', '异常容错'],
-    ['cost_latency', '成本延迟'],
-  ];
-  const dimGrid = dimNames.map(([k, n]) => {
+  const dimGrid = DIM_NAMES.map(([k, n]) => {
     const v = dims[k] ?? 0;
     const cls = v >= 90 ? 's-ok' : (v >= 60 ? 's-warn' : 's-bad');
     return `<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line-soft);font-size:13px;">
@@ -779,6 +818,107 @@ async function submitEval() {
   }
 }
 
+async function openAbDrawer() {
+  const runs = await fetch('/api/eval/runs').then(r => r.json());
+  if (runs.length < 2) {
+    openDrawer('AB 对比', '<div class="empty">至少需要两个评测批次才能对比。</div>', true);
+    return;
+  }
+  const options = runs.map(r =>
+    `<option value="${esc(r.id)}">${esc(r.name)} · ${(r.pass_rate * 100).toFixed(1)}%</option>`
+  ).join('');
+  openDrawer('AB 对比', `
+    <div style="display:flex;gap:16px;">
+      <div class="field" style="flex:1;">
+        <label>基线批次</label>
+        <select id="abBase">${options}</select>
+      </div>
+      <div class="field" style="flex:1;">
+        <label>候选批次</label>
+        <select id="abCand">${options}</select>
+      </div>
+    </div>
+    <div style="display:flex;justify-content:flex-end;margin-bottom:4px;">
+      <button class="btn-ghost" onclick="runAbCompare()">开始对比</button>
+    </div>
+    <div id="abResult"></div>
+  `, true);
+  $('#abBase').value = runs[1].id;
+  $('#abCand').value = runs[0].id;
+  runAbCompare();
+}
+
+async function runAbCompare() {
+  const box = $('#abResult');
+  box.innerHTML = '<div class="subtext">正在对比…</div>';
+  const baseId = $('#abBase').value;
+  const candId = $('#abCand').value;
+  try {
+    const res = await fetch(`/api/eval/compare?base_id=${encodeURIComponent(baseId)}&cand_id=${encodeURIComponent(candId)}`);
+    let diff = {};
+    try { diff = await res.json(); } catch (_) { /* non-JSON error body */ }
+    if (!res.ok) {
+      box.innerHTML = `<div class="status s-bad"><span class="dot"></span>${esc(diff.detail || '对比失败')}</div>`;
+      return;
+    }
+
+    const pass = diff.gate_decision === 'GATE_PASS';
+    const delta = diff.pass_rate_delta * 100;
+    const dimRows = DIM_NAMES.map(([k, n]) => {
+      const d = Number((diff.dim_deltas || {})[k] ?? 0);
+      const cls = d > 0 ? 's-ok' : (d < 0 ? 's-bad' : '');
+      return `
+        <div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line-soft);font-size:13px;">
+          <span style="color:var(--muted)">${n}</span>
+          <span class="mono ${cls}" style="font-weight:600;">${d > 0 ? '+' : ''}${d.toFixed(1)}</span>
+        </div>`;
+    }).join('');
+
+    const statusMeta = {
+      fixed: ['s-ok', '修复'],
+      regression: ['s-bad', '退化'],
+      same_pass: ['s-ok', '通过'],
+      same_fail: ['s-bad', '失败'],
+    };
+    const cases = diff.case_diffs || [];
+    const caseRows = cases.map(c => {
+      const [cls, label] = statusMeta[c.status] || ['', c.status];
+      const reason = r => r ? `<div class="subtext mono">${esc(r)}</div>` : '';
+      return `
+        <div class="ab-case">
+          <div class="ab-case-head">
+            <span class="chunk-title mono">${esc(c.case_id)}</span>
+            <span class="status ${cls}"><span class="dot"></span>${label}</span>
+          </div>
+          <div class="ab-cols">
+            <div class="ab-col">
+              <div class="ab-score mono">基线 · ${Number(c.base_score).toFixed(1)}</div>
+              <div class="ab-answer">${esc(c.base_answer || '—')}</div>
+              ${reason(c.base_reason)}
+            </div>
+            <div class="ab-col">
+              <div class="ab-score mono">候选 · ${Number(c.cand_score).toFixed(1)}</div>
+              <div class="ab-answer">${esc(c.cand_answer || '—')}</div>
+              ${reason(c.cand_reason)}
+            </div>
+          </div>
+        </div>`;
+    }).join('') || '<div class="empty">没有可对齐的用例。</div>';
+
+    box.innerHTML = `
+      <div style="display:flex;align-items:center;gap:10px;margin:14px 0 12px;">
+        <span class="status ${pass ? 's-ok' : 's-bad'}"><span class="dot"></span>${pass ? '门禁通过' : '门禁拦截'}</span>
+        <span class="mono" style="font-size:12px;color:var(--muted);">通过率 ${delta > 0 ? '+' : ''}${delta.toFixed(1)}% · 修复 ${diff.fixed_cases.length} · 退化 ${diff.regressions.length}</span>
+      </div>
+      <div style="font-size:12px;color:var(--muted);margin-bottom:4px;">7 维分数变化（候选 - 基线）</div>
+      ${dimRows}
+      <div style="font-size:12px;color:var(--muted);margin:20px 0 2px;">逐题对比（${cases.length}）</div>
+      ${caseRows}`;
+  } catch (err) {
+    box.innerHTML = `<div class="status s-bad"><span class="dot"></span>${esc(err.message || '对比失败')}</div>`;
+  }
+}
+
 function openFixDrawer(bcId, question) {
   openDrawer('Badcase 回流修补', `
     <div class="field">
@@ -877,6 +1017,7 @@ async function loadAll() {
 $('#uploadLink').addEventListener('click', openUploadDrawer);
 $('#diffLink').addEventListener('click', openDiffDrawer);
 $('#newEvalLink').addEventListener('click', openEvalDrawer);
+$('#abCompareLink').addEventListener('click', openAbDrawer);
 
 document.querySelectorAll('.nav-tab').forEach(tab => {
   tab.addEventListener('click', () => {
