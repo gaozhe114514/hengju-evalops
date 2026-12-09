@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>衡据 · AI 数据治理与评测闭环台</title>
+<style>
+  :root {
+    --bg: #f4f5f8;
+    --card: #ffffff;
+    --border: #e5e7ef;
+    --text: #1f2335;
+    --muted: #646b82;
+    --accent: #7c3aed;
+    --accent-soft: #f3eeff;
+    --ok: #15803d;
+    --ok-bg: #eafaf0;
+    --warn: #b45309;
+    --warn-bg: #fef5e7;
+    --bad: #b91c1c;
+    --bad-bg: #fdecec;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Inter", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+    font-size: 14px;
+    line-height: 1.6;
+  }
+  .header {
+    background: var(--card);
+    border-bottom: 1px solid var(--border);
+    padding: 14px 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .brand { font-size: 17px; font-weight: 700; display: flex; align-items: center; gap: 10px; }
+  .pill { font-size: 12px; padding: 2px 9px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .btn {
+    border: 1px solid var(--border);
+    background: var(--card);
+    color: var(--text);
+    padding: 7px 14px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-weight: 500;
+  }
+  .btn-primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .wrap { max-width: 1120px; margin: 20px auto; padding: 0 20px 40px; }
+  .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 18px; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
+  .kpi-label { font-size: 12px; color: var(--muted); }
+  .kpi-val { font-size: 24px; font-weight: 700; margin-top: 4px; }
+  .tabs { display: flex; gap: 8px; margin-bottom: 16px; }
+  .tab { padding: 7px 14px; border-radius: 8px; cursor: pointer; color: var(--muted); font-weight: 500; }
+  .tab.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 10px; border-bottom: 1px solid var(--border); }
+  th { color: var(--muted); font-weight: 600; }
+  .tag { display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 12px; font-weight: 600; }
+  .tag-ok { background: var(--ok-bg); color: var(--ok); }
+  .tag-bad { background: var(--bad-bg); color: var(--bad); }
+  .tag-warn { background: var(--warn-bg); color: var(--warn); }
+  .hidden { display: none; }
+  @media (max-width: 720px) { .kpis { grid-template-columns: repeat(2, 1fr); } }
+</style>
+</head>
+<body>
+  <header class="header">
+    <div class="brand">衡据 · Hengju <span class="pill">数据治理 × 评测闭环</span></div>
+    <button class="btn btn-primary" id="demoBtn">一键演练完整闭环（v1 → v2）</button>
+  </header>
+
+  <main class="wrap">
+    <section class="kpis">
+      <div class="card"><div class="kpi-label">版本化数据集</div><div class="kpi-val" id="kDs">-</div></div>
+      <div class="card"><div class="kpi-label">累计评测批次</div><div class="kpi-val" id="kRun">-</div></div>
+      <div class="card"><div class="kpi-label">最新通过率</div><div class="kpi-val" id="kPass">-</div></div>
+      <div class="card"><div class="kpi-label">待修复 Badcase</div><div class="kpi-val" id="kBc">-</div></div>
+    </section>
+
+    <div class="tabs">
+      <div class="tab active" data-tab="datasets">数据治理台</div>
+      <div class="tab" data-tab="runs">评测回归与门禁</div>
+      <div class="tab" data-tab="badcases">Badcase 回流队列</div>
+    </div>
+
+    <section class="card" id="panel-datasets">
+      <table>
+        <thead><tr><th>数据集</th><th>版本</th><th>策略</th><th>入库 / E级拦截 / 去重</th><th>均分</th></tr></thead>
+        <tbody id="tbDatasets"><tr><td colspan="5">暂无数据，点击右上角「一键演练完整闭环」即可体验</td></tr></tbody>
+      </table>
+    </section>
+
+    <section class="card hidden" id="panel-runs">
+      <div id="gateBanner" style="margin-bottom:12px;"></div>
+      <table>
+        <thead><tr><th>评测批次</th><th>数据集 ID</th><th>通过率</th><th>幻觉率</th><th>拒答准确率</th><th>平均延迟</th></tr></thead>
+        <tbody id="tbRuns"></tbody>
+      </table>
+    </section>
+
+    <section class="card hidden" id="panel-badcases">
+      <table>
+        <thead><tr><th>问题</th><th>归因</th><th>状态</th><th>操作</th></tr></thead>
+        <tbody id="tbBadcases"></tbody>
+      </table>
+    </section>
+  </main>
+
+<script>
+const $ = s => document.querySelector(s);
+async function loadAll() {
+  const [ov, ds, runs, bcs] = await Promise.all([
+    fetch('/api/overview').then(r => r.json()),
+    fetch('/api/datasets').then(r => r.json()),
+    fetch('/api/eval/runs').then(r => r.json()),
+    fetch('/api/badcases').then(r => r.json()),
+  ]);
+  $('#kDs').textContent = ov.dataset_count;
+  $('#kRun').textContent = ov.run_count;
+  $('#kPass').textContent = (ov.latest_pass_rate * 100).toFixed(1) + '%';
+  $('#kBc').textContent = ov.open_badcases;
+
+  $('#tbDatasets').innerHTML = ds.length ? ds.map(d => `
+    <tr>
+      <td><strong>${d.name}</strong></td>
+      <td><code>${d.version}</code></td>
+      <td>${d.strategy}</td>
+      <td><span class="tag tag-ok">${d.accepted_count} 入库</span> <span class="tag tag-bad">${d.rejected_e_count} 拦截</span> <span class="tag tag-warn">${d.dedup_count} 去重</span></td>
+      <td>${d.avg_quality_score}</td>
+    </tr>`).join('') : '<tr><td colspan="5">暂无数据集，点击右上角「一键演练完整闭环」生成</td></tr>';
+
+  $('#tbRuns').innerHTML = runs.length ? runs.map(r => `
+    <tr>
+      <td><strong>${r.name}</strong></td>
+      <td><code>${r.dataset_id}</code></td>
+      <td><strong>${(r.pass_rate * 100).toFixed(1)}%</strong> (${r.passed_cases}/${r.total_cases})</td>
+      <td>${(r.hallucination_rate * 100).toFixed(1)}%</td>
+      <td>${(r.refusal_accuracy * 100).toFixed(1)}%</td>
+      <td>${r.avg_latency_ms} ms</td>
+    </tr>`).join('') : '<tr><td colspan="6">暂无评测批次</td></tr>';
+
+  if (runs.length >= 2) {
+    const diff = await fetch(`/api/eval/compare?base_id=${runs[1].id}&cand_id=${runs[0].id}`).then(r => r.json());
+    const cls = diff.gate_decision === 'GATE_PASS' ? 'tag-ok' : 'tag-bad';
+    $('#gateBanner').innerHTML = `<span class="tag ${cls}">${diff.gate_decision}</span> ${diff.gate_reason}（通过率变化 ${(diff.pass_rate_delta*100).toFixed(1)}%，修复 ${diff.fixed_cases.length} 条，退化 ${diff.regressions.length} 条）`;
+  }
+
+  $('#tbBadcases').innerHTML = bcs.length ? bcs.map(b => `
+    <tr>
+      <td>${b.question}<div style="font-size:12px;color:var(--muted)">${b.detail}</div></td>
+      <td><span class="tag tag-bad">${b.failure_reason}</span></td>
+      <td><span class="tag ${b.status === 'fixed' ? 'tag-ok' : 'tag-warn'}">${b.status}</span></td>
+      <td>${b.status === 'open' ? `<button class="btn" onclick="resolveBc('${b.id}')">标记已回流修复</button>` : b.fix_note}</td>
+    </tr>`).join('') : '<tr><td colspan="4">暂无 Badcase</td></tr>';
+}
+async function resolveBc(id) {
+  await fetch(`/api/badcases/${id}/resolve`, {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({ fix_note: '已在数据治理台补充清洗并生成新版本' })
+  });
+  loadAll();
+}
+document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => {
+  document.querySelectorAll('.tab').forEach(x => x.classList.remove('active'));
+  t.classList.add('active');
+  ['datasets', 'runs', 'badcases'].forEach(p => $('#panel-' + p).classList.toggle('hidden', p !== t.dataset.tab));
+}));
+$('#demoBtn').addEventListener('click', async () => {
+  $('#demoBtn').disabled = true;
+  await fetch('/api/demo/bootstrap', { method: 'POST' });
+  $('#demoBtn').disabled = false;
+  loadAll();
+});
+loadAll();
+</script>
+</body>
+</html>
