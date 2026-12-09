@@ -115,6 +115,7 @@ class Store:
                     failure_reason TEXT NOT NULL,
                     latency_ms REAL NOT NULL,
                     dimensions_json TEXT NOT NULL DEFAULT '{}',
+                    spans_json TEXT NOT NULL DEFAULT '[]',
                     FOREIGN KEY (run_id) REFERENCES eval_runs(id) ON DELETE CASCADE
                 );
                 CREATE INDEX IF NOT EXISTS idx_results_run ON eval_results(run_id);
@@ -139,6 +140,7 @@ class Store:
             self._ensure_column(conn, "eval_cases", "security_expectation", "TEXT NOT NULL DEFAULT ''")
             self._ensure_column(conn, "eval_runs", "dim_scores_json", "TEXT NOT NULL DEFAULT '{}'")
             self._ensure_column(conn, "eval_results", "dimensions_json", "TEXT NOT NULL DEFAULT '{}'")
+            self._ensure_column(conn, "eval_results", "spans_json", "TEXT NOT NULL DEFAULT '[]'")
 
     # ---------- Datasets ----------
     def save_dataset(self, ds: dict[str, Any], chunks: list[dict[str, Any]]) -> None:
@@ -261,8 +263,8 @@ class Store:
                 INSERT INTO eval_results
                 (id, run_id, case_id, answer, citations_json, tool_trace_json,
                  rule_passed, citation_verified, trajectory_passed, judge_score,
-                 overall_passed, failure_reason, latency_ms, dimensions_json)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 overall_passed, failure_reason, latency_ms, dimensions_json, spans_json)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 [
                     (
@@ -277,6 +279,7 @@ class Store:
                         r["failure_reason"],
                         r["latency_ms"],
                         json.dumps(r.get("dimensions", {}), ensure_ascii=False),
+                        json.dumps(r.get("spans", []), ensure_ascii=False),
                     )
                     for r in results
                 ],
@@ -312,6 +315,7 @@ class Store:
                 d["citations"] = json.loads(d.pop("citations_json"))
                 d["tool_trace"] = json.loads(d.pop("tool_trace_json"))
                 d["dimensions"] = json.loads(d.pop("dimensions_json") or "{}")
+                d["spans"] = json.loads(d.pop("spans_json") or "[]")
                 d["rule_passed"] = bool(d["rule_passed"])
                 d["citation_verified"] = bool(d["citation_verified"])
                 d["trajectory_passed"] = bool(d["trajectory_passed"])

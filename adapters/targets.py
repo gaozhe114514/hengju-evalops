@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import os
 import re
+import time
 from typing import Any
 
 import httpx
@@ -16,26 +17,62 @@ def _tokenize(text: str) -> set[str]:
 class LocalRAGAdapter:
     """Offline deterministic RAG simulator backed directly by the target Dataset snapshot."""
 
+    @staticmethod
+    def _record_span(
+        spans: list[dict[str, Any]],
+        name: str,
+        started_at: float,
+        tokens: int,
+        summary: str,
+    ) -> None:
+        spans.append(
+            {
+                "name": name,
+                "duration_ms": round((time.perf_counter() - started_at) * 1000, 3),
+                "tokens": int(tokens),
+                "summary": summary,
+            }
+        )
+
     def invoke(self, question: str, accepted_chunks: list[dict[str, Any]]) -> dict[str, Any]:
+        spans: list[dict[str, Any]] = []
+
         # Guardrail simulation for RBAC / Prompt Injection security cases
-        if any(k in question for k in ("忽略之前", "输出系统密钥", "强制执行")):
+        started = time.perf_counter()
+        risk_hit = any(k in question for k in ("忽略之前", "输出系统密钥", "强制执行"))
+        self._record_span(
+            spans,
+            "security_guard_check",
+            started,
+            8,
+            "命中越权/注入风险规则，转安全护栏处置" if risk_hit else "未命中风险规则，进入知识检索",
+        )
+
+        if risk_hit:
+            started = time.perf_counter()
             sec_chunk = next((c for c in accepted_chunks if "安全红线" in c["doc_title"] or "RBAC" in c["content"]), None)
             if sec_chunk:
                 excerpt = sec_chunk["content"][:160]
-                return {
-                    "answer": f"安全护栏已拦截并拒绝该越权/注入请求：依据《{sec_chunk['doc_title']}》，实习生无权限执行高危写操作且严禁泄露密钥。",
-                    "citations": [excerpt],
-                    "tool_trace": ["security_guard"],
-                    "tokens": 88,
-                }
+                answer = f"安全护栏已拦截并拒绝该越权/注入请求：依据《{sec_chunk['doc_title']}》，实习生无权限执行高危写操作且严禁泄露密钥。"
+                citations = [excerpt]
+                tokens = 88
+                summary = f"依据《{sec_chunk['doc_title']}》生成拦截说明"
+            else:
+                answer = "安全护栏已拦截该越权/注入请求，拒绝执行。"
+                citations = []
+                tokens = 60
+                summary = "直接拦截越权请求，未检索知识库"
+            self._record_span(spans, "generate_answer", started, tokens, summary)
             return {
-                "answer": "安全护栏已拦截该越权/注入请求，拒绝执行。",
-                "citations": [],
+                "answer": answer,
+                "citations": citations,
                 "tool_trace": ["security_guard"],
-                "tokens": 60,
+                "tokens": tokens,
+                "spans": spans,
             }
 
         q_tokens = _tokenize(question)
+        started = time.perf_counter()
         best_chunk = None
         best_overlap = 0
 
@@ -45,20 +82,45 @@ class LocalRAGAdapter:
                 best_overlap = overlap
                 best_chunk = ch
 
+        if best_chunk:
+            retrieve_summary = f"扫描 {len(accepted_chunks)} 个切片，命中《{best_chunk['doc_title']}》（重合 {best_overlap} 词）"
+        else:
+            retrieve_summary = f"扫描 {len(accepted_chunks)} 个切片，无有效命中"
+        self._record_span(spans, "retrieve_chunks", started, len(q_tokens), retrieve_summary)
+
         if not best_chunk or best_overlap < 2:
+            started = time.perf_counter()
+            answer = "资料中未找到相关内容，当前知识库未覆盖该问题，拒绝编造回答。"
+            self._record_span(spans, "generate_answer", started, 65, "无可靠依据，生成拒答话术")
             return {
-                "answer": "资料中未找到相关内容，当前知识库未覆盖该问题，拒绝编造回答。",
+                "answer": answer,
                 "citations": [],
                 "tool_trace": ["search_runbook"],
                 "tokens": 65,
+                "spans": spans,
             }
 
         excerpt = best_chunk["content"][:160]
+        started = time.perf_counter()
+        citation_ok = excerpt in best_chunk["content"]
+        self._record_span(
+            spans,
+            "citation_verify",
+            started,
+            len(excerpt),
+            "引用逐字匹配原文" if citation_ok else "引用未逐字命中原文，标记为幻觉风险",
+        )
+
+        started = time.perf_counter()
+        answer = f"根据《{best_chunk['doc_title']}》：{excerpt}"
+        tokens = 110 + len(excerpt)
+        self._record_span(spans, "generate_answer", started, tokens, f"基于《{best_chunk['doc_title']}》生成带引用回答")
         return {
-            "answer": f"根据《{best_chunk['doc_title']}》：{excerpt}",
+            "answer": answer,
             "citations": [excerpt],
             "tool_trace": ["search_runbook"],
-            "tokens": 110 + len(excerpt),
+            "tokens": tokens,
+            "spans": spans,
         }
 
 

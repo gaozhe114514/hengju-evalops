@@ -63,6 +63,7 @@ def run_evaluation(
             "citations": out.get("citations", []),
             "tool_trace": out.get("tool_trace", []),
             "latency_ms": latency_ms,
+            "spans": out.get("spans", []),
             **ev,
         }
         results.append(res_row)
