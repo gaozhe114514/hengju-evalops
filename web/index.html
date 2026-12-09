@@ -63,10 +63,10 @@
     padding: 4px 10px 18px;
   }
   .brand-mark {
-    width: 26px;
-    height: 26px;
-    border-radius: 7px;
-    background: var(--accent);
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+    background: var(--ink);
     display: grid;
     place-items: center;
     color: #fff;
@@ -452,9 +452,13 @@
   <!-- Left Navigation Sidebar -->
   <aside class="sidebar">
     <div class="brand">
-      <div class="brand-mark">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8"/>
+      <div class="brand-mark" aria-hidden="true">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="12" y1="4" x2="12" y2="20"/>
+          <line x1="5" y1="8" x2="19" y2="8"/>
+          <line x1="8" y1="20" x2="16" y2="20"/>
+          <circle cx="6.5" cy="13" r="2"/>
+          <circle cx="17.5" cy="11.5" r="2"/>
         </svg>
       </div>
       <span class="brand-title">衡据</span>
@@ -463,25 +467,25 @@
 
     <nav class="nav" id="sideNav">
       <div class="nav-item active" data-view="overview">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="7" rx="1"/><rect x="13.5" y="3.5" width="7" height="7" rx="1"/><rect x="3.5" y="13.5" width="7" height="7" rx="1"/><rect x="13.5" y="13.5" width="7" height="7" rx="1"/></svg>
         总览看板
       </div>
       <div class="nav-item" data-view="datasets">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/><path d="M3 12c0 1.66 4 3 9 3s9-1.34 9-3"/></svg>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7.5L12 4l8 3.5-8 3.5-8-3.5z"/><path d="M4 12.5L12 16l8-3.5"/><path d="M4 16.5L12 20l8-3.5"/></svg>
         数据治理
         <span class="nav-badge" id="navDsCnt">0</span>
       </div>
       <div class="nav-item" data-view="runs">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 18h16"/><path d="M7 18v-5"/><path d="M12 18V8"/><path d="M17 18v-8"/></svg>
         评测回归
         <span class="nav-badge" id="navRunCnt">0</span>
       </div>
       <div class="nav-item" data-view="ab">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="7" height="15" rx="1"/><rect x="13.5" y="4.5" width="7" height="15" rx="1"/></svg>
         AB 实验对比
       </div>
       <div class="nav-item" data-view="badcases">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4v16"/><path d="M5 5h11l-2 4 2 4H5"/></svg>
         Badcase 闭环
         <span class="nav-badge" id="navBcCnt">0</span>
       </div>
