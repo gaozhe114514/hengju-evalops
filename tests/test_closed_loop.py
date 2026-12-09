@@ -49,15 +49,18 @@ class TestHengjuClosedLoop(unittest.TestCase):
         self.assertEqual(len(self.store.list_badcases(status="open")), 0)
 
         ds_v2 = ingest_dataset(self.store, "ops_kb", "v2_clean", ENRICHED_DOCS_V2, strategy="clean_dedup_strict")
-        self.assertEqual(ds_v2["accepted_count"], 3)
+        self.assertEqual(ds_v2["accepted_count"], 6)
         self.assertEqual(ds_v2["rejected_e_count"], 3)
         self.assertEqual(ds_v2["dedup_count"], 1)
 
-        # 3. Re-evaluate on Dataset v2 & verify AB Gate PASS
+        # 3. Re-evaluate on Dataset v2 & verify 7-dim scores + AB Gate PASS
         run_b = run_evaluation(self.store, "candidate_v2", ds_v2["id"])
         self.assertEqual(run_b["pass_rate"], 1.0)
         self.assertEqual(run_b["hallucination_rate"], 0.0)
         self.assertEqual(run_b["refusal_accuracy"], 1.0)
+        self.assertEqual(len(run_b["dim_scores"]), 7)
+        self.assertEqual(run_b["dim_scores"]["security_rbac"], 100.0)
+        self.assertEqual(run_b["dim_scores"]["faithfulness"], 100.0)
 
         diff = compare_runs(self.store, run_a["id"], run_b["id"])
         self.assertEqual(diff["gate_decision"], "GATE_PASS")

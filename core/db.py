@@ -1,4 +1,4 @@
-"""SQLite WAL storage layer for Hengju (Data Pipeline + Eval Bench + Badcase Loop)."""
+"""SQLite WAL storage layer for Hengju (Data Pipeline + 7-Dim Eval Bench + Badcase Loop)."""
 from __future__ import annotations
 
 import json
@@ -35,6 +35,11 @@ class Store:
             raise
         finally:
             conn.close()
+
+    def _ensure_column(self, conn: sqlite3.Connection, table: str, col: str, ddl: str) -> None:
+        cols = {r["name"] for r in conn.execute(f"PRAGMA table_info({table})").fetchall()}
+        if col not in cols:
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {ddl}")
 
     def _init_schema(self) -> None:
         with self._connect() as conn:
@@ -73,6 +78,8 @@ class Store:
                     expected_keywords_json TEXT NOT NULL,
                     should_refuse INTEGER NOT NULL DEFAULT 0,
                     expected_tool TEXT NOT NULL DEFAULT '',
+                    max_steps INTEGER NOT NULL DEFAULT 3,
+                    security_expectation TEXT NOT NULL DEFAULT '',
                     source_badcase_id TEXT NOT NULL DEFAULT ''
                 );
 
@@ -88,6 +95,7 @@ class Store:
                     refusal_accuracy REAL NOT NULL,
                     avg_latency_ms REAL NOT NULL,
                     total_tokens INTEGER NOT NULL,
+                    dim_scores_json TEXT NOT NULL DEFAULT '{}',
                     created_at TEXT NOT NULL
                 );
 
@@ -105,6 +113,7 @@ class Store:
                     overall_passed INTEGER NOT NULL,
                     failure_reason TEXT NOT NULL,
                     latency_ms REAL NOT NULL,
+                    dimensions_json TEXT NOT NULL DEFAULT '{}',
                     FOREIGN KEY (run_id) REFERENCES eval_runs(id) ON DELETE CASCADE
                 );
                 CREATE INDEX IF NOT EXISTS idx_results_run ON eval_results(run_id);
@@ -123,6 +132,11 @@ class Store:
                 CREATE INDEX IF NOT EXISTS idx_badcases_status ON badcases(status);
                 """
             )
+            # Safe migrations for existing local DBs
+            self._ensure_column(conn, "eval_cases", "max_steps", "INTEGER NOT NULL DEFAULT 3")
+            self._ensure_column(conn, "eval_cases", "security_expectation", "TEXT NOT NULL DEFAULT ''")
+            self._ensure_column(conn, "eval_runs", "dim_scores_json", "TEXT NOT NULL DEFAULT '{}'")
+            self._ensure_column(conn, "eval_results", "dimensions_json", "TEXT NOT NULL DEFAULT '{}'")
 
     # ---------- Datasets ----------
     def save_dataset(self, ds: dict[str, Any], chunks: list[dict[str, Any]]) -> None:
@@ -135,16 +149,9 @@ class Store:
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
-                    ds["id"],
-                    ds["name"],
-                    ds["version"],
-                    ds["strategy"],
-                    ds["total_input"],
-                    ds["accepted_count"],
-                    ds["rejected_e_count"],
-                    ds["dedup_count"],
-                    ds["avg_quality_score"],
-                    ds["created_at"],
+                    ds["id"], ds["name"], ds["version"], ds["strategy"],
+                    ds["total_input"], ds["accepted_count"], ds["rejected_e_count"],
+                    ds["dedup_count"], ds["avg_quality_score"], ds["created_at"],
                 ),
             )
             conn.executemany(
@@ -155,13 +162,8 @@ class Store:
                 """,
                 [
                     (
-                        c["id"],
-                        ds["id"],
-                        c["doc_title"],
-                        c["content"],
-                        c["content_hash"],
-                        c["quality_score"],
-                        c["status"],
+                        c["id"], ds["id"], c["doc_title"], c["content"],
+                        c["content_hash"], c["quality_score"], c["status"],
                         json.dumps(c["issues"], ensure_ascii=False),
                     )
                     for c in chunks
@@ -170,8 +172,7 @@ class Store:
 
     def list_datasets(self) -> list[dict[str, Any]]:
         with self._connect() as conn:
-            rows = conn.execute("SELECT * FROM datasets ORDER BY created_at DESC").fetchall()
-            return [dict(r) for r in rows]
+            return [dict(r) for r in conn.execute("SELECT * FROM datasets ORDER BY created_at DESC").fetchall()]
 
     def get_dataset(self, dataset_id: str) -> dict[str, Any] | None:
         with self._connect() as conn:
@@ -203,8 +204,9 @@ class Store:
             conn.execute(
                 """
                 INSERT OR REPLACE INTO eval_cases
-                (id, suite, question, expected_keywords_json, should_refuse, expected_tool, source_badcase_id)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
+                (id, suite, question, expected_keywords_json, should_refuse, expected_tool,
+                 max_steps, security_expectation, source_badcase_id)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     case["id"],
@@ -213,6 +215,8 @@ class Store:
                     json.dumps(case.get("expected_keywords", []), ensure_ascii=False),
                     1 if case.get("should_refuse") else 0,
                     case.get("expected_tool", ""),
+                    int(case.get("max_steps", 3)),
+                    case.get("security_expectation", ""),
                     case.get("source_badcase_id", ""),
                 ),
             )
@@ -235,21 +239,16 @@ class Store:
                 """
                 INSERT INTO eval_runs
                 (id, name, dataset_id, target_adapter, total_cases, passed_cases, pass_rate,
-                 hallucination_rate, refusal_accuracy, avg_latency_ms, total_tokens, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 hallucination_rate, refusal_accuracy, avg_latency_ms, total_tokens,
+                 dim_scores_json, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
-                    run["id"],
-                    run["name"],
-                    run["dataset_id"],
-                    run["target_adapter"],
-                    run["total_cases"],
-                    run["passed_cases"],
-                    run["pass_rate"],
-                    run["hallucination_rate"],
-                    run["refusal_accuracy"],
-                    run["avg_latency_ms"],
-                    run["total_tokens"],
+                    run["id"], run["name"], run["dataset_id"], run["target_adapter"],
+                    run["total_cases"], run["passed_cases"], run["pass_rate"],
+                    run["hallucination_rate"], run["refusal_accuracy"],
+                    run["avg_latency_ms"], run["total_tokens"],
+                    json.dumps(run.get("dim_scores", {}), ensure_ascii=False),
                     run["created_at"],
                 ),
             )
@@ -258,15 +257,12 @@ class Store:
                 INSERT INTO eval_results
                 (id, run_id, case_id, answer, citations_json, tool_trace_json,
                  rule_passed, citation_verified, trajectory_passed, judge_score,
-                 overall_passed, failure_reason, latency_ms)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 overall_passed, failure_reason, latency_ms, dimensions_json)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 [
                     (
-                        r["id"],
-                        run["id"],
-                        r["case_id"],
-                        r["answer"],
+                        r["id"], run["id"], r["case_id"], r["answer"],
                         json.dumps(r["citations"], ensure_ascii=False),
                         json.dumps(r["tool_trace"], ensure_ascii=False),
                         1 if r["rule_passed"] else 0,
@@ -276,6 +272,7 @@ class Store:
                         1 if r["overall_passed"] else 0,
                         r["failure_reason"],
                         r["latency_ms"],
+                        json.dumps(r.get("dimensions", {}), ensure_ascii=False),
                     )
                     for r in results
                 ],
@@ -284,21 +281,33 @@ class Store:
     def list_eval_runs(self) -> list[dict[str, Any]]:
         with self._connect() as conn:
             rows = conn.execute("SELECT * FROM eval_runs ORDER BY created_at DESC").fetchall()
-            return [dict(r) for r in rows]
+            out = []
+            for r in rows:
+                d = dict(r)
+                d["dim_scores"] = json.loads(d.pop("dim_scores_json") or "{}")
+                out.append(d)
+            return out
 
     def get_eval_run(self, run_id: str) -> dict[str, Any] | None:
         with self._connect() as conn:
             row = conn.execute("SELECT * FROM eval_runs WHERE id = ?", (run_id,)).fetchone()
-            return dict(row) if row else None
+            if not row:
+                return None
+            d = dict(row)
+            d["dim_scores"] = json.loads(d.pop("dim_scores_json") or "{}")
+            return d
 
     def list_eval_results(self, run_id: str) -> list[dict[str, Any]]:
         with self._connect() as conn:
-            rows = conn.execute("SELECT * FROM eval_results WHERE run_id = ? ORDER BY case_id ASC", (run_id,)).fetchall()
+            rows = conn.execute(
+                "SELECT * FROM eval_results WHERE run_id = ? ORDER BY case_id ASC", (run_id,)
+            ).fetchall()
             res = []
             for r in rows:
                 d = dict(r)
                 d["citations"] = json.loads(d.pop("citations_json"))
                 d["tool_trace"] = json.loads(d.pop("tool_trace_json"))
+                d["dimensions"] = json.loads(d.pop("dimensions_json") or "{}")
                 d["rule_passed"] = bool(d["rule_passed"])
                 d["citation_verified"] = bool(d["citation_verified"])
                 d["trajectory_passed"] = bool(d["trajectory_passed"])
@@ -316,15 +325,9 @@ class Store:
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
-                    bc["id"],
-                    bc["run_id"],
-                    bc["case_id"],
-                    bc["question"],
-                    bc["failure_reason"],
-                    bc["detail"],
-                    bc.get("status", "open"),
-                    bc.get("fix_note", ""),
-                    bc["created_at"],
+                    bc["id"], bc["run_id"], bc["case_id"], bc["question"],
+                    bc["failure_reason"], bc["detail"], bc.get("status", "open"),
+                    bc.get("fix_note", ""), bc["created_at"],
                 ),
             )
 

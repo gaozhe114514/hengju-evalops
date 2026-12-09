@@ -45,7 +45,7 @@ def run_evaluation(
         total_latency += latency_ms
         total_tokens += int(out.get("tokens", 120))
 
-        ev = evaluate_single(case, out, accepted_texts, use_llm_judge=use_llm_judge)
+        ev = evaluate_single(case, out, accepted_texts, use_llm_judge=use_llm_judge, latency_ms=latency_ms)
         total_tokens += int(ev.get("judge_tokens", 0))
         if ev["overall_passed"]:
             passed_cnt += 1
@@ -83,6 +83,19 @@ def run_evaluation(
             )
 
     total = len(cases)
+    dim_keys = (
+        "trajectory",
+        "step_efficiency",
+        "retrieval_precision",
+        "faithfulness",
+        "security_rbac",
+        "reliability",
+        "cost_latency",
+    )
+    dim_scores = {
+        k: round(sum(r.get("dimensions", {}).get(k, 0.0) for r in results) / total, 1)
+        for k in dim_keys
+    }
     run_meta = {
         "id": run_id,
         "name": name,
@@ -95,6 +108,7 @@ def run_evaluation(
         "refusal_accuracy": round(refusal_correct / refusal_total, 4) if refusal_total else 1.0,
         "avg_latency_ms": round(total_latency / total, 2),
         "total_tokens": total_tokens,
+        "dim_scores": dim_scores,
         "created_at": utc_now(),
     }
     store.save_eval_run(run_meta, results)

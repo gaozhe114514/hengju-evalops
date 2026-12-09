@@ -392,6 +392,7 @@
               <th>幻觉率</th>
               <th>拒答准确</th>
               <th>平均延迟</th>
+              <th></th>
             </tr>
           </thead>
           <tbody id="tbRuns"></tbody>
@@ -439,6 +440,50 @@ function closeDrawer() {
 }
 $('#mask').addEventListener('click', closeDrawer);
 $('#closeDrawer').addEventListener('click', closeDrawer);
+
+async function inspectRun(runId, label) {
+  const payload = await fetch(`/api/eval/runs/${encodeURIComponent(runId)}/results`).then(r => r.json());
+  const dims = payload.run.dim_scores || {};
+  const dimNames = [
+    ['trajectory', '调用轨迹'],
+    ['step_efficiency', '步数效率'],
+    ['retrieval_precision', '召回精度'],
+    ['faithfulness', '事实防幻觉'],
+    ['security_rbac', '安全权限'],
+    ['reliability', '异常容错'],
+    ['cost_latency', '成本延迟'],
+  ];
+  const dimGrid = dimNames.map(([k, n]) => {
+    const v = dims[k] ?? 0;
+    const cls = v >= 90 ? 's-ok' : (v >= 60 ? 's-warn' : 's-bad');
+    return `<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line-soft);font-size:13px;">
+      <span style="color:var(--muted)">${n}</span>
+      <span class="mono ${cls}" style="font-weight:600;">${v}</span>
+    </div>`;
+  }).join('');
+
+  const items = (payload.results || []).map(r => {
+    const cls = r.overall_passed ? 's-ok' : 's-bad';
+    const txt = r.overall_passed ? '通过' : (r.failure_reason || '失败');
+    return `
+      <div class="chunk-item">
+        <div class="chunk-top">
+          <span class="chunk-title mono">${esc(r.case_id)} · 轨迹 [${esc((r.tool_trace || []).join(' → '))}]</span>
+          <span class="status ${cls}"><span class="dot"></span>${esc(txt)} · ${r.judge_score}</span>
+        </div>
+        <div class="chunk-text">${esc(r.answer)}</div>
+      </div>`;
+  }).join('');
+
+  openDrawer(`7 维评测明细 · ${label}`, `
+    <div style="margin-bottom:18px;">
+      <div style="font-size:12px;color:var(--muted);margin-bottom:6px;">批次 7 维均分（0–100）</div>
+      ${dimGrid}
+    </div>
+    <div style="font-size:12px;color:var(--muted);margin-bottom:6px;">逐条用例轨迹与结论（${payload.results.length} 条）</div>
+    ${items}
+  `);
+}
 
 async function inspectChunks(dsId, label) {
   const chunks = await fetch(`/api/datasets/${encodeURIComponent(dsId)}/chunks`).then(r => r.json());
@@ -530,7 +575,8 @@ async function loadAll() {
       <td class="mono">${(r.hallucination_rate * 100).toFixed(1)}%</td>
       <td class="mono">${(r.refusal_accuracy * 100).toFixed(1)}%</td>
       <td class="mono">${r.avg_latency_ms} ms</td>
-    </tr>`).join('') : '<tr><td colspan="6" class="empty">还没有评测记录。</td></tr>';
+      <td style="text-align:right;"><button class="btn-link" onclick="inspectRun('${esc(r.id)}','${esc(r.name)}')">7 维明细</button></td>
+    </tr>`).join('') : '<tr><td colspan="7" class="empty">还没有评测记录。</td></tr>';
 
   if (runs.length >= 2) {
     const diff = await fetch(`/api/eval/compare?base_id=${encodeURIComponent(runs[1].id)}&cand_id=${encodeURIComponent(runs[0].id)}`).then(r => r.json());

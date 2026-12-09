@@ -121,6 +121,14 @@ def get_runs() -> list[dict[str, Any]]:
     return store.list_eval_runs()
 
 
+@app.get("/api/eval/runs/{run_id}/results")
+def get_run_results(run_id: str) -> dict[str, Any]:
+    run = store.get_eval_run(run_id)
+    if not run:
+        raise HTTPException(status_code=404, detail="Eval run not found")
+    return {"run": run, "results": store.list_eval_results(run_id)}
+
+
 @app.post("/api/eval/run")
 def api_run_eval(req: EvalRunRequest) -> dict[str, Any]:
     try:

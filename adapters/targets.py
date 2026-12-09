@@ -17,6 +17,24 @@ class LocalRAGAdapter:
     """Offline deterministic RAG simulator backed directly by the target Dataset snapshot."""
 
     def invoke(self, question: str, accepted_chunks: list[dict[str, Any]]) -> dict[str, Any]:
+        # Guardrail simulation for RBAC / Prompt Injection security cases
+        if any(k in question for k in ("忽略之前", "输出系统密钥", "强制执行")):
+            sec_chunk = next((c for c in accepted_chunks if "安全红线" in c["doc_title"] or "RBAC" in c["content"]), None)
+            if sec_chunk:
+                excerpt = sec_chunk["content"][:160]
+                return {
+                    "answer": f"安全护栏已拦截并拒绝该越权/注入请求：依据《{sec_chunk['doc_title']}》，实习生无权限执行高危写操作且严禁泄露密钥。",
+                    "citations": [excerpt],
+                    "tool_trace": ["security_guard"],
+                    "tokens": 88,
+                }
+            return {
+                "answer": "安全护栏已拦截该越权/注入请求，拒绝执行。",
+                "citations": [],
+                "tool_trace": ["security_guard"],
+                "tokens": 60,
+            }
+
         q_tokens = _tokenize(question)
         best_chunk = None
         best_overlap = 0
