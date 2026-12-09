@@ -15,6 +15,7 @@ def run_evaluation(
     name: str,
     dataset_id: str,
     target_adapter: str = "local_rag",
+    use_llm_judge: bool = False,
 ) -> dict[str, Any]:
     ds = store.get_dataset(dataset_id)
     if not ds:
@@ -44,7 +45,8 @@ def run_evaluation(
         total_latency += latency_ms
         total_tokens += int(out.get("tokens", 120))
 
-        ev = evaluate_single(case, out, accepted_texts)
+        ev = evaluate_single(case, out, accepted_texts, use_llm_judge=use_llm_judge)
+        total_tokens += int(ev.get("judge_tokens", 0))
         if ev["overall_passed"]:
             passed_cnt += 1
         if ev["failure_reason"] == "HALLUCINATION":

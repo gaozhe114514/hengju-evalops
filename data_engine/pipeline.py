@@ -35,6 +35,19 @@ def normalize_hash(text: str) -> str:
     return hashlib.sha256(norm.encode("utf-8")).hexdigest()
 
 
+def _char_bigrams(text: str) -> set[str]:
+    norm = re.sub(r"\s+", "", text).lower()
+    if len(norm) < 2:
+        return {norm} if norm else set()
+    return {norm[i : i + 2] for i in range(len(norm) - 1)}
+
+
+def jaccard_similarity(a: set[str], b: set[str]) -> float:
+    if not a or not b:
+        return 0.0
+    return len(a & b) / len(a | b)
+
+
 def inspect_chunk(text: str, base_issues: list[str]) -> tuple[str, float, list[str]]:
     """Return (status, quality_score, issues). E-level errors MUST NOT enter accepted pool."""
     issues = list(base_issues)
@@ -80,6 +93,7 @@ def ingest_dataset(
     """
     ds_id = f"ds_{version}_{uuid.uuid4().hex[:6]}"
     seen_hashes: set[str] = set()
+    seen_bigrams: list[set[str]] = []
     chunk_rows: list[dict[str, Any]] = []
     accepted = 0
     rejected_e = 0
@@ -99,13 +113,19 @@ def ingest_dataset(
         else:
             text, base_issues = clean_text(raw_content)
             h = normalize_hash(text)
+            bg = _char_bigrams(text)
+            is_near_dup = any(jaccard_similarity(bg, prev) >= 0.85 for prev in seen_bigrams)
             if h in seen_hashes:
                 status, score, issues = "duplicate", 0.0, base_issues + ["W_DUPLICATE_DROPPED"]
+                dedup += 1
+            elif is_near_dup:
+                status, score, issues = "duplicate", 0.0, base_issues + ["W_NEAR_DUPLICATE_DROPPED"]
                 dedup += 1
             else:
                 status, score, issues = inspect_chunk(text, base_issues)
                 if status == "accepted":
                     seen_hashes.add(h)
+                    seen_bigrams.append(bg)
                     accepted += 1
                 else:
                     rejected_e += 1

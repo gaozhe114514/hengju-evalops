@@ -109,6 +109,19 @@
         <tbody id="tbBadcases"></tbody>
       </table>
     </section>
+
+    <div id="fixModal" class="hidden" style="position:fixed;inset:0;background:rgba(15,18,30,0.45);display:none;align-items:center;justify-content:center;z-index:99;">
+      <div class="card" style="width:min(520px,92vw);padding:20px;">
+        <h3 style="margin:0 0 10px;">Badcase 回流修补并触发回归</h3>
+        <div id="fixQuestion" style="font-size:13px;color:var(--muted);margin-bottom:12px;"></div>
+        <input id="fixTitle" placeholder="补充文档标题（例如：网关限流处置规范）" style="width:100%;padding:8px 10px;border:1px solid var(--border);border-radius:8px;margin-bottom:10px;">
+        <textarea id="fixContent" rows="4" placeholder="输入清洗后的权威知识原文（≥15字，不可含TBD或乱码）" style="width:100%;padding:8px 10px;border:1px solid var(--border);border-radius:8px;margin-bottom:12px;"></textarea>
+        <div style="display:flex;justify-content:flex-end;gap:8px;">
+          <button class="btn" onclick="closeFixModal()">取消</button>
+          <button class="btn btn-primary" onclick="submitFixAndRetest()">入库新版本并重跑评测</button>
+        </div>
+      </div>
+    </div>
   </main>
 
 <script>
@@ -155,15 +168,35 @@ async function loadAll() {
       <td>${b.question}<div style="font-size:12px;color:var(--muted)">${b.detail}</div></td>
       <td><span class="tag tag-bad">${b.failure_reason}</span></td>
       <td><span class="tag ${b.status === 'fixed' ? 'tag-ok' : 'tag-warn'}">${b.status}</span></td>
-      <td>${b.status === 'open' ? `<button class="btn" onclick="resolveBc('${b.id}')">标记已回流修复</button>` : b.fix_note}</td>
+      <td>${b.status === 'open' ? `<button class="btn btn-primary" onclick="openFixModal('${b.id}', '${b.question.replace(/'/g, '')}')">回流修补并重测</button>` : b.fix_note}</td>
     </tr>`).join('') : '<tr><td colspan="4">暂无 Badcase</td></tr>';
 }
-async function resolveBc(id) {
-  await fetch(`/api/badcases/${id}/resolve`, {
+let activeBcId = null;
+function openFixModal(id, q) {
+  activeBcId = id;
+  $('#fixQuestion').textContent = '原问题：' + q;
+  $('#fixTitle').value = '';
+  $('#fixContent').value = '';
+  const m = $('#fixModal');
+  m.classList.remove('hidden');
+  m.style.display = 'flex';
+}
+function closeFixModal() {
+  const m = $('#fixModal');
+  m.classList.add('hidden');
+  m.style.display = 'none';
+}
+async function submitFixAndRetest() {
+  if (!activeBcId) return;
+  const doc_title = $('#fixTitle').value.trim() || '回流补充文档';
+  const doc_content = $('#fixContent').value.trim();
+  if (doc_content.length < 15) { alert('补充正文至少 15 字'); return; }
+  await fetch(`/api/badcases/${activeBcId}/fix_and_retest`, {
     method: 'POST',
     headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({ fix_note: '已在数据治理台补充清洗并生成新版本' })
+    body: JSON.stringify({ doc_title, doc_content })
   });
+  closeFixModal();
   loadAll();
 }
 document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => {

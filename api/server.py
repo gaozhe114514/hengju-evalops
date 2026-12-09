@@ -44,10 +44,18 @@ class EvalRunRequest(BaseModel):
     name: str
     dataset_id: str
     target_adapter: str = "local_rag"
+    use_llm_judge: bool = False
 
 
 class ResolveBadcaseRequest(BaseModel):
     fix_note: str = "已回流数据治理台补充清洗"
+
+
+class FixAndRetestRequest(BaseModel):
+    doc_title: str
+    doc_content: str
+    fix_note: str = "通过回流抽屉补充缺失资料并触发回归"
+    target_adapter: str = "local_rag"
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -116,7 +124,7 @@ def get_runs() -> list[dict[str, Any]]:
 @app.post("/api/eval/run")
 def api_run_eval(req: EvalRunRequest) -> dict[str, Any]:
     try:
-        return run_evaluation(store, req.name, req.dataset_id, req.target_adapter)
+        return run_evaluation(store, req.name, req.dataset_id, req.target_adapter, use_llm_judge=req.use_llm_judge)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -140,6 +148,30 @@ def api_resolve_badcase(badcase_id: str, req: ResolveBadcaseRequest) -> dict[str
     if not ok:
         raise HTTPException(status_code=404, detail="Badcase not found")
     return {"status": "fixed", "id": badcase_id}
+
+
+@app.post("/api/badcases/{badcase_id}/fix_and_retest")
+def api_fix_and_retest(badcase_id: str, req: FixAndRetestRequest) -> dict[str, Any]:
+    """True closed-loop action: fix Badcase -> append clean doc -> new Dataset -> re-run eval -> AB Gate."""
+    all_bcs = store.list_badcases()
+    bc = next((b for b in all_bcs if b["id"] == badcase_id), None)
+    if not bc:
+        raise HTTPException(status_code=404, detail="Badcase not found")
+
+    base_run = store.get_eval_run(bc["run_id"])
+    if not base_run:
+        raise HTTPException(status_code=400, detail="Source eval run not found")
+
+    prev_chunks = store.list_chunks(base_run["dataset_id"], status="accepted")
+    docs = [{"title": c["doc_title"], "content": c["content"]} for c in prev_chunks]
+    docs.append({"title": req.doc_title, "content": req.doc_content})
+
+    next_ver = f"v{len(store.list_datasets()) + 1}_patch"
+    new_ds = ingest_dataset(store, "运维知识库（回流修补）", next_ver, docs, strategy="clean_dedup_strict")
+    store.resolve_badcase(badcase_id, f"{req.fix_note} -> {new_ds['id']}")
+    new_run = run_evaluation(store, f"回流回归 ({next_ver})", new_ds["id"], req.target_adapter)
+    diff = compare_runs(store, base_run["id"], new_run["id"])
+    return {"new_dataset": new_ds, "new_run": new_run, "compare": diff}
 
 
 @app.post("/api/demo/bootstrap")

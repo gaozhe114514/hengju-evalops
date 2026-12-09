@@ -195,14 +195,13 @@ E:\hengju-evalops\
 - [x] FastAPI 接口 + 单文件前端控制台（`api/server.py`、`web/index.html`）
 - [x] 端到端闭环单测（`tests/test_closed_loop.py`）
 
-### 🔜 Phase 2（推荐第一步让 DeepSeek 做：对接真实项目 + 真实 LLM 裁判）
-1. **接入真实「言据」HTTP 适配器**（`adapters/targets.py`）：
-   - 实现 `YanjuHTTPAdapter(base_url, api_token)`，调用 `POST {base_url}/ask`（或流式接口），解析返回的 `answer` 与 `citations`，跑通对 `http://101.42.26.64/` 或本地 `8011` 端口的真实评测。
-2. **接入真实「值守」OpsCopilot 适配器**：
-   - 调用 `http://127.0.0.1:8012/api/incidents/run`，抓取工具调用轨迹与根因判断，走层 2 轨迹评测。
-3. **补齐真实 `LLM-as-a-Judge`**（`eval_engine/evaluators.py`）：
-   - 读取环境变量 `DEEPSEEK_API_KEY`（Base URL `https://api.deepseek.com`），用结构化 JSON Prompt 对开放问答做相关性/忠实度/完整性 0~100 打分，并记录真实 `prompt_tokens` / `completion_tokens`。
-4. **补充单元测试**：mock HTTP 与 LLM 响应，确保离线单测依然 100% 通过。
+### ✅ Phase 2（已完成：真实适配器 + LLM 裁判 + 近似去重 + 一键回流修补闭环）
+- [x] **接入真实「言据」HTTP 适配器**（`adapters/targets.py`：`YanjuHTTPAdapter`，支持 `YANJU_BASE_URL` / `YANJU_API_TOKEN`）
+- [x] **接入真实「值守」OpsCopilot 适配器**（`adapters/targets.py`：`OpsCopilotHTTPAdapter`，支持 `OPSCOPILOT_BASE_URL`）
+- [x] **补齐真实 `LLM-as-a-Judge`**（`eval_engine/evaluators.py`：读取 `DEEPSEEK_API_KEY` / `OPENAI_API_KEY`，无 Key 时自动降级确定性启发式打分）
+- [x] **Jaccard 近似去重**（`data_engine/pipeline.py`：2-gram Jaccard ≥ 0.85 自动拦截近似重复）
+- [x] **Badcase 一键回流修补并触发回归**（`POST /api/badcases/{id}/fix_and_retest` + 前端回流修补弹窗）
+- [x] **Phase 2 全量 Mock 单元测试**（`tests/test_phase2_adapters_and_judge.py`）
 
 ### 🔜 Phase 3（推荐第二步：增强数据治理台真实工程深度）
 1. **支持真实文件上传解析**（`.md` / `.txt` / `.pdf` / `.csv`）：新增 `POST /api/datasets/upload`，支持拖拽上传文件自动切分（支持 `fixed` 固定切片 vs `parent_child` 父子切片策略对比）。
