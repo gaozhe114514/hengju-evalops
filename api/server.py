@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.responses import HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel, Field
 
 from core.db import Store
@@ -95,6 +95,11 @@ class FixAndRetestRequest(BaseModel):
 @app.get("/", response_class=HTMLResponse)
 def index() -> str:
     return WEB_INDEX.read_text(encoding="utf-8")
+
+
+@app.get("/logo.png")
+def logo_png() -> FileResponse:
+    return FileResponse(Path(__file__).resolve().parent.parent / "docs" / "logo.png", media_type="image/png")
 
 
 @app.get("/health")

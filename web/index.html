@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>衡据 · AI 数据治理与评测闭环平台</title>
-<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36' fill='none'%3E%3Cpath d='M6.5 14L10.5 7.5H26.5L29.5 12H13L10.2 14H6.5Z' fill='%23181b26'/%3E%3Cpath d='M29.5 22L25.5 28.5H9.5L6.5 24H23L25.8 22H29.5Z' fill='%23181b26'/%3E%3Crect x='6.5' y='16.75' width='11' height='2.5' rx='.5' fill='%23181b26'/%3E%3Crect x='20.5' y='15' width='9' height='6' rx='1.2' fill='%237c5cbf'/%3E%3C/svg%3E">
+<link rel="icon" type="image/png" href="/logo.png">
 <style>
   :root {
     --bg: #f5f6f8;
@@ -64,13 +64,13 @@
     padding: 4px 10px 18px;
   }
   .brand-mark {
-    width: 28px;
-    height: 28px;
+    width: 30px;
+    height: 30px;
     display: grid;
     place-items: center;
     flex-shrink: 0;
   }
-  .brand-mark svg { width: 26px; height: 26px; display: block; }
+  .brand-mark img { width: 28px; height: 28px; display: block; object-fit: contain; }
   .brand-title { font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
   .brand-ver { font-family: var(--mono); font-size: 11px; color: var(--muted-2); margin-left: auto; }
 
@@ -452,12 +452,7 @@
   <aside class="sidebar">
     <div class="brand">
       <div class="brand-mark" aria-hidden="true">
-        <svg viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
-          <path d="M6.5 14L10.5 7.5H26.5L29.5 12H13L10.2 14H6.5Z" fill="#181b26"/>
-          <path d="M29.5 22L25.5 28.5H9.5L6.5 24H23L25.8 22H29.5Z" fill="#181b26"/>
-          <rect x="6.5" y="16.75" width="11" height="2.5" rx="0.5" fill="#181b26"/>
-          <rect x="20.5" y="15" width="9" height="6" rx="1.2" fill="#7c5cbf"/>
-        </svg>
+        <img src="/logo.png" alt="衡据">
       </div>
       <span class="brand-title">衡据</span>
       <span class="brand-ver">v0.4</span>
