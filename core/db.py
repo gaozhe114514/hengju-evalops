@@ -178,7 +178,7 @@ class Store:
 
     def list_datasets(self) -> list[dict[str, Any]]:
         with self._connect() as conn:
-            return [dict(r) for r in conn.execute("SELECT * FROM datasets ORDER BY created_at DESC").fetchall()]
+            return [dict(r) for r in conn.execute("SELECT * FROM datasets ORDER BY created_at DESC, rowid DESC").fetchall()]
 
     def get_dataset(self, dataset_id: str) -> dict[str, Any] | None:
         with self._connect() as conn:
@@ -287,7 +287,7 @@ class Store:
 
     def list_eval_runs(self) -> list[dict[str, Any]]:
         with self._connect() as conn:
-            rows = conn.execute("SELECT * FROM eval_runs ORDER BY created_at DESC").fetchall()
+            rows = conn.execute("SELECT * FROM eval_runs ORDER BY created_at DESC, rowid DESC").fetchall()
             out = []
             for r in rows:
                 d = dict(r)

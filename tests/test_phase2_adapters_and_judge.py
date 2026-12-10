@@ -68,6 +68,23 @@ class TestPhase2Capabilities(unittest.TestCase):
         self.assertIn("rollback_release", res["answer"])
         self.assertEqual(len(res["tool_trace"]), 3)
 
+    def test_target_evidence_texts_can_ground_citations(self) -> None:
+        case = {
+            "question": "order-service 慢 SQL 怎么处理？",
+            "expected_keywords": ["rollback_release"],
+            "should_refuse": False,
+            "expected_tool": "search_runbook",
+        }
+        out = {
+            "answer": "执行 rollback_release 回滚。",
+            "citations": ["应优先执行 rollback_release 回滚"],
+            "tool_trace": ["search_runbook"],
+            "evidence_texts": ["当 order-service 发版慢 SQL 时应优先执行 rollback_release 回滚。"],
+        }
+        ev = evaluate_single(case, out, ["另一份与本次回答无关的数据集原文"])
+        self.assertTrue(ev["citation_verified"])
+        self.assertTrue(ev["overall_passed"])
+
     @patch("eval_engine.evaluators.httpx.Client")
     def test_llm_judge_with_mocked_deepseek(self, mock_client_cls: MagicMock) -> None:
         mock_resp = MagicMock()

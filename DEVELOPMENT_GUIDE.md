@@ -213,3 +213,16 @@ E:\hengju-evalops\
    - 增加 AB 对比柱状/进度条可视化；
    - 点击 Badcase 一键弹出「回流修补抽屉」：直接编辑补充缺失知识 → 自动生成新版本数据集 → 自动重跑评测 → 页面实时刷新门禁结果！
 2. **补充 1440×900 桌面截图与 390×844 手机截图**到 `docs/screens/`，完善 `README.md` 并推送到 GitHub 新仓库。
+
+---
+
+## 真实联调契约（2026-12-10 对齐）
+
+- 言据：`POST /ask`，body `{"query", "collection"}`；`Authorization: Bearer <账号 token>`。
+  空 collection 表示默认库；公司库需要登录后使用其 id。
+- 值守：`POST /incidents/start`，body `{"alert_service", "alert_message", "actor_role", "actor_name"}`。
+  本地靶场联调可设 `OPSCOPILOT_AUTO_INJECT=1`，按问题关键词注入故障剧本。
+- 目标证据：适配器可返回 `evidence_texts` / `spans`；评测器用「数据集原文 + 目标证据」做引用逐字校验，
+  并在总览页展示目标侧 Trace。
+- 用例集：`--suites rag_qa,rag_refusal,security_rbac` 可只跑指定 suite，避免跨域硬套。
+- 复现命令与 2026-12-10 实测结果见 `docs/联调报告.md`。

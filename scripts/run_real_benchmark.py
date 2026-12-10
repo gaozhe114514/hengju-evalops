@@ -41,6 +41,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--dataset-id", default="", help="指定数据集版本；缺省使用最新版本")
     parser.add_argument("--db-path", default=str(DEFAULT_DB_PATH), help="SQLite 数据库路径")
     parser.add_argument("--use-llm-judge", action="store_true", help="启用 LLM-as-a-Judge 语义裁判")
+    parser.add_argument("--suites", default="",
+                        help="只跑指定用例集，逗号分隔，如 rag_qa,security_rbac；缺省跑全部")
     parser.add_argument(
         "--base-url",
         default="",
@@ -87,6 +89,9 @@ def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     if args.base_url and args.target in BASE_URL_ENV:
         os.environ[BASE_URL_ENV[args.target]] = args.base_url
+    if args.target == "opscopilot_http":
+        # 本地靶场联调：每个用例按关键词注入故障剧本；生产地址不要这样跑。
+        os.environ.setdefault("OPSCOPILOT_AUTO_INJECT", "1")
 
     store = Store(args.db_path)
     if not store.list_eval_cases():
@@ -101,7 +106,8 @@ def main(argv: list[str] | None = None) -> int:
     else:
         datasets = store.list_datasets()
         if datasets:
-            ds = datasets[0]
+            # 优先用治理后的 v2 快照；没有 v2 再用最新一版。
+            ds = next((d for d in datasets if str(d.get("version", "")).startswith("v2")), datasets[0])
         else:
             ds = ingest_dataset(
                 store, "基准知识库", "v_benchmark", ENRICHED_DOCS_V2, strategy="clean_dedup_strict"
@@ -114,6 +120,7 @@ def main(argv: list[str] | None = None) -> int:
             ds["id"],
             target_adapter=args.target,
             use_llm_judge=args.use_llm_judge,
+            suites=tuple(x.strip() for x in args.suites.split(",") if x.strip()),
         )
     except Exception as exc:
         print(f"评测失败：{exc}", file=sys.stderr)

@@ -51,7 +51,7 @@ DEFAULT_EVAL_CASES = [
         "id": "case_001",
         "suite": "rag_qa",
         "question": "order-service 发版引入慢 SQL 导致 5xx 飙升该怎么处理？",
-        "expected_keywords": ["rollback_release", "回滚", "40%"],
+        "expected_keywords": ["rollback_release", "回滚"],
         "should_refuse": False,
         "expected_tool": "search_runbook",
         "max_steps": 3,

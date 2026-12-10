@@ -49,7 +49,7 @@ def parse_upload_file(filename: str, raw: bytes) -> list[dict[str, str]]:
         docs.append({"title": first_value[:30] if first_value else f"{stem}_row{row_idx}", "content": content})
     return docs
 
-app = FastAPI(title="衡据 · Hengju AI 数据治理与评测闭环平台", version="0.1.0")
+app = FastAPI(title="衡据 · Hengju AI 数据治理与评测闭环平台", version="0.5.0")
 store = Store()
 
 
@@ -104,7 +104,7 @@ def logo_png() -> FileResponse:
 
 @app.get("/health")
 def health() -> dict[str, Any]:
-    return {"status": "ok", "service": "hengju-evalops", "version": "0.1.0"}
+    return {"status": "ok", "service": "hengju-evalops", "version": "0.5.0"}
 
 
 @app.get("/api/overview")

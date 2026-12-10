@@ -9,8 +9,18 @@
 </p>
 
 <p align="center">
-  <strong>18 条闭环单测全绿</strong> ｜ Python 3.11 · FastAPI · SQLite WAL · Langfuse / Linear 风格控制台 · 支持对接 <a href="https://github.com/gaozhe114514/yanju-rag">言据</a> 与 <a href="https://github.com/gaozhe114514/ops-copilot">值守</a>
+  <strong>19 条闭环单测全绿</strong> ｜ Python 3.11 · FastAPI · SQLite WAL · Langfuse / Linear 风格控制台 · 支持对接 <a href="https://github.com/gaozhe114514/yanju-rag">言据</a> 与 <a href="https://github.com/gaozhe114514/ops-copilot">值守</a>
 </p>
+
+![衡据总览：7 维评分、数据漏斗与 Trace 瀑布流](docs/screens/overview-1440.png)
+
+| 数据治理台 | 评测回归台 |
+|---|---|
+| <img src="docs/screens/datasets-1440.png" width="100%" alt="数据治理台"> | <img src="docs/screens/eval-1440.png" width="100%" alt="评测回归台"> |
+
+| AB 实验并排对比 | Badcase 回流闭环 |
+|---|---|
+| <img src="docs/screens/ab-1440.png" width="100%" alt="AB 实验并排对比"> | <img src="docs/screens/badcases-1440.png" width="100%" alt="Badcase 回流闭环"> |
 
 ---
 
@@ -60,13 +70,41 @@
 
 ---
 
+## 真实联调结果（2026-12-10）
+
+本地同时拉起三个项目后，用真实 HTTP / MCP 跑通：
+
+```bash
+# 言据：公司知识库 + 账号，7 条 RAG 用例
+YANJU_BASE_URL=http://127.0.0.1:8011 \
+YANJU_COLLECTION_ID=<公司知识库 id> \
+YANJU_API_TOKEN=<登录 token> \
+python scripts/run_real_benchmark.py --target yanju_http --suites rag_qa,rag_refusal
+
+# 值守：本地靶场自动注入故障，6 条运维/安全用例
+OPSCOPILOT_BASE_URL=http://127.0.0.1:8012 \
+python scripts/run_real_benchmark.py --target opscopilot_http --suites rag_qa,security_rbac
+```
+
+| 被测 | 用例 | 通过率 | 幻觉率 | 拒答准确率 | 平均延迟 |
+|---|---:|---:|---:|---:|---:|
+| `yanju_http`（言据公司知识库） | 7 | **71.4%**（5/7） | 0.0% | 100.0% | 7724 ms |
+| `opscopilot_http`（值守故障靶场） | 6 | **100.0%**（6/6） | 0.0% | 100.0% | 5005 ms |
+
+说明：
+- 言据两条失败是真实缺口：`search-service` 内存泄漏处置未被公司库覆盖；`payment-service` 级联故障回答没有明确写出「审批」二字。
+- 值守用例开启 `OPSCOPILOT_AUTO_INJECT=1`，按问题关键词注入对应故障剧本；生产地址不要开启。
+- 评测器新增 `evidence_texts`：允许被测 Agent 用自己的证据（言据引用片段 / 值守 Runbook 与日志）做引用逐字校验，而不是强行和数据集原文对齐。
+
+详见 [联调报告](docs/联调报告.md)。
+
 ## 快速启动与验证
 
 ```bash
 # 1. 安装依赖
 pip install -r requirements.txt
 
-# 2. 运行全量 18 条闭环单元测试（零 API Key 离线可复现）
+# 2. 运行全量 19 条闭环单元测试（零 API Key 离线可复现）
 python -m unittest discover -s tests -t . -v
 
 # 3. 启动本地控制台
@@ -75,9 +113,17 @@ uvicorn api.server:app --host 127.0.0.1 --port 8015
 ```
 
 ### 对接真实「言据」或「值守」跑基准报告
+
 ```bash
-python scripts/run_real_benchmark.py --target yanju_http
-python scripts/run_real_benchmark.py --target opscopilot_http
+# 言据公司库需要登录 token 与知识库 id
+YANJU_BASE_URL=http://127.0.0.1:8011 \
+YANJU_COLLECTION_ID=<知识库 id> \
+YANJU_API_TOKEN=<账号 token> \
+python scripts/run_real_benchmark.py --target yanju_http --suites rag_qa,rag_refusal
+
+# 值守本地靶场
+OPSCOPILOT_BASE_URL=http://127.0.0.1:8012 \
+python scripts/run_real_benchmark.py --target opscopilot_http --suites rag_qa,security_rbac
 ```
 
 ## 关联三联工程体系

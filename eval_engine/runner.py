@@ -26,6 +26,7 @@ def run_evaluation(
     dataset_id: str,
     target_adapter: str = "local_rag",
     use_llm_judge: bool = False,
+    suites: tuple[str, ...] = (),
 ) -> dict[str, Any]:
     ds = store.get_dataset(dataset_id)
     if not ds:
@@ -34,6 +35,8 @@ def run_evaluation(
     accepted_chunks = store.list_chunks(dataset_id, status="accepted")
     accepted_texts = [c["content"] for c in accepted_chunks]
     cases = store.list_eval_cases()
+    if suites:
+        cases = [c for c in cases if c.get("suite") in suites]
     if not cases:
         raise ValueError("No eval cases found. Please add eval cases first.")
 
